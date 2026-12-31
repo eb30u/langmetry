@@ -1,0 +1,9 @@
+package:
+  name: polycalc-purescript
+  dependencies:
+    - effect
+    - prelude
+workspace:
+  packageSet:
+    registry: 88.0.2
+  extraPackages: {}

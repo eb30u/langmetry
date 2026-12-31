@@ -1,0 +1,600 @@
+; calc.sibilant - independent scientific calculator in Sibilant Lisp
+
+(var errSyntax "Error: syntax")
+(var errDivZero "Error: division by zero")
+(var errDomain "Error: domain")
+(var errOverflow "Error: overflow")
+
+(var fs (require "fs"))
+
+; ---------- general helpers ----------
+
+(var same (lambda (a b)
+  (if (< a b) false (if (> a b) false true))))
+
+(var finite (lambda (x)
+  (< (Math.abs x) Infinity)))
+
+(var checkNum (lambda (x)
+  (if (finite x) x errOverflow)))
+
+(var isErr (lambda (x)
+  (isNaN x)))
+
+(var codeAt (lambda (s i)
+  (if (and (>= i 0) (< i s.length)) (s.charCodeAt i) -1)))
+
+(var isDigit (lambda (c)
+  (and (>= c 48) (<= c 57))))
+
+(var isLetter (lambda (c)
+  (or (and (>= c 65) (<= c 90))
+      (and (>= c 97) (<= c 122)))))
+
+(var isWsCode (lambda (c)
+  (or (same c 32) (same c 9) (same c 10)
+      (same c 13) (same c 12) (same c 11))))
+
+(var isIdentToken (lambda (tok)
+  (isLetter (codeAt tok 0))))
+
+(var isNumberToken (lambda (tok)
+  (or (isDigit (codeAt tok 0)) (same (codeAt tok 0) 46))))
+
+(var isPunctCode (lambda (c)
+  (or (same c 40) (same c 41) (same c 43) (same c 45)
+      (same c 42) (same c 47) (same c 94) (same c 33)
+      (same c 37))))
+
+; ---------- ASCII trimming ----------
+
+(var trimStart (lambda (s i)
+  (if (isWsCode (codeAt s i))
+    (trimStart s (+ i 1))
+    i)))
+
+(var trimEnd (lambda (s j)
+  (if (and (>= j 0) (isWsCode (codeAt s j)))
+    (trimEnd s (- j 1))
+    j)))
+
+(var trimFromEnd (lambda (s start end)
+  (if (< end start)
+    ""
+    (s.slice start (+ end 1)))))
+
+(var trimFrom (lambda (s start)
+  (trimFromEnd s start (trimEnd s (- s.length 1)))))
+
+(var trimAscii (lambda (s)
+  (trimFrom s (trimStart s 0))))
+
+; ---------- tokenizer ----------
+
+(var knownWords
+  ["asinh" "acosh" "atanh"
+   "floor" "round"
+   "sqrt" "cbrt" "ceil" "asin" "acos" "atan"
+   "sinh" "cosh" "tanh" "log2"
+   "log" "exp" "abs" "sin" "cos" "tan"
+   "mod" "tau" "phi" "ans"
+   "ln" "pi" "e"])
+
+(var scanDigits (lambda (s i)
+  (if (isDigit (codeAt s i))
+    (scanDigits s (+ i 1))
+    i)))
+
+(var afterInt (lambda (s j)
+  (if (same (codeAt s j) 46)
+    (scanDigits s (+ j 1))
+    j)))
+
+(var scanNumberStart (lambda (s i)
+  (if (same (codeAt s i) 46)
+    (scanDigits s (+ i 1))
+    (afterInt s (scanDigits s i)))))
+
+(var afterESign (lambda (s j k)
+  (if (isDigit (codeAt s k))
+    (scanDigits s k)
+    j)))
+
+(var afterE (lambda (s j k)
+  (if (or (same (codeAt s k) 43) (same (codeAt s k) 45))
+    (afterESign s j (+ k 1))
+    (afterESign s j k))))
+
+(var afterMantissa (lambda (s j)
+  (if (or (same (codeAt s j) 101) (same (codeAt s j) 69))
+    (afterE s j (+ j 1))
+    j)))
+
+(var numberEnd (lambda (s i)
+  (afterMantissa s (scanNumberStart s i))))
+
+(var scanWordEnd (lambda (s i)
+  (if (or (isLetter (codeAt s i)) (isDigit (codeAt s i)))
+    (scanWordEnd s (+ i 1))
+    i)))
+
+(var matchKnownLoop (lambda (s i words)
+  (if (same words.length 0)
+    ""
+    (matchKnownWord s i words (words.shift)))))
+
+(var matchKnownWord (lambda (s i words w)
+  (if (s.startsWith w i)
+    w
+    (matchKnownLoop s i words))))
+
+(var matchKnown (lambda (s i)
+  (matchKnownLoop s i (knownWords.slice 0))))
+
+(var tokenizeNumberEnd (lambda (s i tokens end)
+  (do
+    (tokens.push (s.slice i end))
+    (tokenizeLoop s end tokens))))
+
+(var tokenizeNumber (lambda (s i tokens)
+  (tokenizeNumberEnd s i tokens (numberEnd s i))))
+
+(var tokenizeUnknownWord (lambda (s i tokens end)
+  (do
+    (tokens.push (s.slice i end))
+    (tokenizeLoop s end tokens))))
+
+(var tokenizeWordMatch (lambda (s i tokens w)
+  (if (> w.length 0)
+    (do
+      (tokens.push w)
+      (tokenizeLoop s (+ i w.length) tokens))
+    (tokenizeUnknownWord s i tokens (scanWordEnd s i)))))
+
+(var tokenizeWord (lambda (s i tokens)
+  (tokenizeWordMatch s i tokens (matchKnown s i))))
+
+(var tokenizeAt (lambda (s i tokens c)
+  (if (isWsCode c)
+    (tokenizeLoop s (+ i 1) tokens)
+    (if (or (isDigit c)
+            (and (same c 46) (isDigit (codeAt s (+ i 1)))))
+      (tokenizeNumber s i tokens)
+      (if (isLetter c)
+        (tokenizeWord s i tokens)
+        (if (isPunctCode c)
+          (do
+            (tokens.push (s.charAt i))
+            (tokenizeLoop s (+ i 1) tokens))
+          errSyntax))))))
+
+(var tokenizeLoop (lambda (s i tokens)
+  (if (>= i s.length)
+    tokens
+    (tokenizeAt s i tokens (codeAt s i)))))
+
+(var tokenize (lambda (s)
+  (tokenizeLoop s 0 [])))
+
+; ---------- parser / evaluator ----------
+
+(var parseAdd (lambda (tokens ans deg)
+  (parseAddLoop tokens ans deg (parseMul tokens ans deg))))
+
+(var parseAddLoop (lambda (tokens ans deg left)
+  (if (isErr left)
+    left
+    (if (same tokens.length 0)
+      left
+      (addToken (tokens.shift) tokens ans deg left)))))
+
+(var addToken (lambda (tok tokens ans deg left)
+  (if (or (same tok "+") (same tok "-"))
+    (addApply tok left (parseMul tokens ans deg) tokens ans deg)
+    (do (tokens.unshift tok) left))))
+
+(var continueAdd (lambda (tokens ans deg res)
+  (if (finite res)
+    (parseAddLoop tokens ans deg res)
+    errOverflow)))
+
+(var addApply (lambda (tok left right tokens ans deg)
+  (if (isErr right)
+    right
+    (continueAdd tokens ans deg
+      (if (same tok "+") (+ left right) (- left right))))))
+
+(var parseMul (lambda (tokens ans deg)
+  (parseMulLoop tokens ans deg (parseUnary tokens ans deg))))
+
+(var parseMulLoop (lambda (tokens ans deg left)
+  (if (isErr left)
+    left
+    (if (same tokens.length 0)
+      left
+      (mulToken (tokens.shift) tokens ans deg left)))))
+
+(var isImplicitStart (lambda (tok)
+  (or (same tok "(") (isIdentToken tok))))
+
+(var mulToken (lambda (tok tokens ans deg left)
+  (if (same tok "*")
+    (mulApply "*" left (parseUnary tokens ans deg) tokens ans deg)
+    (if (same tok "/")
+      (mulApply "/" left (parseUnary tokens ans deg) tokens ans deg)
+      (if (same tok "mod")
+        (mulApply "mod" left (parseUnary tokens ans deg) tokens ans deg)
+        (if (isImplicitStart tok)
+          (do
+            (tokens.unshift tok)
+            (mulApply "*" left (parseUnary tokens ans deg) tokens ans deg))
+          (do (tokens.unshift tok) left)))))))
+
+(var computeMul (lambda (op left right)
+  (if (same op "*")
+    (* left right)
+    (if (same op "/")
+      (/ left right)
+      (- left (* right (Math.trunc (/ left right))))))))
+
+(var continueMul (lambda (tokens ans deg res)
+  (if (finite res)
+    (parseMulLoop tokens ans deg res)
+    errOverflow)))
+
+(var mulApply (lambda (op left right tokens ans deg)
+  (if (isErr right)
+    right
+    (if (and (same op "/") (same right 0))
+      errDivZero
+      (if (and (same op "mod") (same right 0))
+        errDivZero
+        (continueMul tokens ans deg (computeMul op left right)))))))
+
+(var parseUnary (lambda (tokens ans deg)
+  (if (same tokens.length 0)
+    errSyntax
+    (unaryToken (tokens.shift) tokens ans deg))))
+
+(var negateResult (lambda (val)
+  (if (isErr val)
+    val
+    (- 0 val))))
+
+(var unaryToken (lambda (tok tokens ans deg)
+  (if (same tok "+")
+    (parseUnary tokens ans deg)
+    (if (same tok "-")
+      (negateResult (parseUnary tokens ans deg))
+      (do
+        (tokens.unshift tok)
+        (parsePower tokens ans deg))))))
+
+(var parsePower (lambda (tokens ans deg)
+  (powerAfterBase tokens ans deg (parsePostfix tokens ans deg))))
+
+(var powerAfterBase (lambda (tokens ans deg base)
+  (if (isErr base)
+    base
+    (if (same tokens.length 0)
+      base
+      (powerToken (tokens.shift) tokens ans deg base)))))
+
+(var powerToken (lambda (tok tokens ans deg base)
+  (if (same tok "^")
+    (powApply base (parseUnary tokens ans deg))
+    (do (tokens.unshift tok) base))))
+
+(var isInteger (lambda (x)
+  (and (finite x) (same x (Math.floor x)))))
+
+(var powApply (lambda (base exp)
+  (if (isErr exp)
+    exp
+    (if (and (same base 0) (< exp 0))
+      errDomain
+      (if (and (< base 0) (not (isInteger exp)))
+        errDomain
+        (if (and (same base 0) (same exp 0))
+          1
+          (checkNum (Math.pow base exp))))))))
+
+(var parsePostfix (lambda (tokens ans deg)
+  (postfixAfterValue tokens ans deg (parsePrimary tokens ans deg))))
+
+(var postfixAfterValue (lambda (tokens ans deg val)
+  (if (isErr val)
+    val
+    (parsePostfixLoop tokens ans deg val))))
+
+(var parsePostfixLoop (lambda (tokens ans deg val)
+  (if (same tokens.length 0)
+    val
+    (postfixToken (tokens.shift) tokens ans deg val))))
+
+(var continuePostfix (lambda (tokens ans deg res)
+  (if (isErr res)
+    res
+    (parsePostfixLoop tokens ans deg res))))
+
+(var postfixToken (lambda (tok tokens ans deg val)
+  (if (same tok "!")
+    (continuePostfix tokens ans deg (factorial val))
+    (if (same tok "%")
+      (parsePostfixLoop tokens ans deg (/ val 100))
+      (do (tokens.unshift tok) val)))))
+
+(var factLoop (lambda (n acc)
+  (if (same n 0)
+    acc
+    (factLoop (- n 1) (* acc n)))))
+
+(var factorial (lambda (n)
+  (if (or (< n 0) (not (isInteger n)))
+    errDomain
+    (if (> n 170)
+      errOverflow
+      (factLoop n 1)))))
+
+(var parsePrimary (lambda (tokens ans deg)
+  (if (same tokens.length 0)
+    errSyntax
+    (parsePrimaryToken (tokens.shift) tokens ans deg))))
+
+(var parsePrimaryToken (lambda (tok tokens ans deg)
+  (if (same tok "(")
+    (parseParen tokens ans deg)
+    (if (isNumberToken tok)
+      (checkNum (Number tok))
+      (if (isIdentToken tok)
+        (parseIdentifier tok tokens ans deg)
+        errSyntax)))))
+
+(var continueParen (lambda (tokens ans deg val)
+  (if (isErr val)
+    val
+    (if (same tokens.length 0)
+      errSyntax
+      (if (same (tokens.shift) ")")
+        val
+        errSyntax)))))
+
+(var parseParen (lambda (tokens ans deg)
+  (continueParen tokens ans deg (parseAdd tokens ans deg))))
+
+(var funcNames
+  ["sqrt" "cbrt" "abs" "ln" "log" "log2" "exp"
+   "sin" "cos" "tan" "asin" "acos" "atan"
+   "sinh" "cosh" "tanh" "asinh" "acosh" "atanh"
+   "floor" "ceil" "round"])
+
+(var isFuncName (lambda (tok)
+  (> (funcNames.indexOf tok) -1)))
+
+(var parseIdentifier (lambda (tok tokens ans deg)
+  (if (same tok "pi") Math.PI
+    (if (same tok "e") Math.E
+      (if (same tok "tau") (* 2 Math.PI)
+        (if (same tok "phi") 1.618033988749895
+          (if (same tok "ans") ans
+            (if (isFuncName tok)
+              (parseFuncAfterName tok tokens ans deg)
+              errSyntax))))))))
+
+(var parseFuncAfterName (lambda (name tokens ans deg)
+  (if (same tokens.length 0)
+    errSyntax
+    (if (same (tokens.shift) "(")
+      (continueFunc name tokens ans deg (parseAdd tokens ans deg))
+      errSyntax))))
+
+(var continueFunc (lambda (name tokens ans deg arg)
+  (if (isErr arg)
+    arg
+    (if (same tokens.length 0)
+      errSyntax
+      (if (same (tokens.shift) ")")
+        (applyFunc name arg deg)
+        errSyntax)))))
+
+(var toRad (lambda (x)
+  (* x (/ Math.PI 180))))
+
+(var fromRad (lambda (x)
+  (* x (/ 180 Math.PI))))
+
+(var applyFunc (lambda (name x deg)
+  (if (same name "sqrt")
+    (if (< x 0) errDomain (checkNum (Math.sqrt x)))
+    (if (same name "cbrt")
+      (checkNum (Math.cbrt x))
+      (if (same name "abs")
+        (checkNum (Math.abs x))
+        (if (same name "ln")
+          (if (or (< x 0) (same x 0)) errDomain (checkNum (Math.log x)))
+          (if (same name "log")
+            (if (or (< x 0) (same x 0)) errDomain (checkNum (Math.log10 x)))
+            (if (same name "log2")
+              (if (or (< x 0) (same x 0)) errDomain (checkNum (Math.log2 x)))
+              (if (same name "exp")
+                (checkNum (Math.exp x))
+                (if (same name "sin")
+                  (checkNum (Math.sin (if deg (toRad x) x)))
+                  (if (same name "cos")
+                    (checkNum (Math.cos (if deg (toRad x) x)))
+                    (if (same name "tan")
+                      (checkNum (Math.tan (if deg (toRad x) x)))
+                      (if (same name "asin")
+                        (if (or (< x -1) (> x 1)) errDomain
+                          (checkNum (if deg (fromRad (Math.asin x)) (Math.asin x))))
+                        (if (same name "acos")
+                          (if (or (< x -1) (> x 1)) errDomain
+                            (checkNum (if deg (fromRad (Math.acos x)) (Math.acos x))))
+                          (if (same name "atan")
+                            (checkNum (if deg (fromRad (Math.atan x)) (Math.atan x)))
+                            (if (same name "sinh")
+                              (checkNum (Math.sinh x))
+                              (if (same name "cosh")
+                                (checkNum (Math.cosh x))
+                                (if (same name "tanh")
+                                  (checkNum (Math.tanh x))
+                                  (if (same name "asinh")
+                                    (checkNum (Math.asinh x))
+                                    (if (same name "acosh")
+                                      (if (< x 1) errDomain (checkNum (Math.acosh x)))
+                                      (if (same name "atanh")
+                                        (if (or (< x -1) (same x -1) (> x 1) (same x 1))
+                                          errDomain
+                                          (checkNum (Math.atanh x)))
+                                        (if (same name "floor")
+                                          (checkNum (Math.floor x))
+                                          (if (same name "ceil")
+                                            (checkNum (Math.ceil x))
+                                            (if (same name "round")
+                                              (if (< x 0)
+                                                (checkNum (- 0 (Math.round (- 0 x))))
+                                                (checkNum (Math.round x)))
+                                              errSyntax))))))))))))))))))))))))
+
+(var evaluate (lambda (expr ans deg)
+  (evalTokens (tokenize expr) ans deg)))
+
+(var evalTokens (lambda (tokens ans deg)
+  (if (Array.isArray tokens)
+    (if (same tokens.length 0)
+      errSyntax
+      (evalParsed tokens ans deg (parseAdd tokens ans deg)))
+    tokens)))
+
+(var evalParsed (lambda (tokens ans deg val)
+  (if (isErr val)
+    val
+    (if (same tokens.length 0)
+      val
+      errSyntax))))
+
+; ---------- --ans / #ans number parsing ----------
+
+(var checkFiniteLiteral (lambda (x)
+  (if (finite x) x errSyntax)))
+
+(var parseSignedEnd (lambda (s end)
+  (if (same end s.length)
+    (checkFiniteLiteral (Number s))
+    errSyntax)))
+
+(var parseSignedAt (lambda (s i)
+  (if (or (isDigit (codeAt s i))
+          (and (same (codeAt s i) 46) (isDigit (codeAt s (+ i 1)))))
+    (parseSignedEnd s (numberEnd s i))
+    errSyntax)))
+
+(var signedStart (lambda (s)
+  (if (or (same (codeAt s 0) 43) (same (codeAt s 0) 45)) 1 0)))
+
+(var parseSignedTrimmed (lambda (s)
+  (if (same s.length 0)
+    errSyntax
+    (parseSignedAt s (signedStart s)))))
+
+(var parseSignedNumber (lambda (s)
+  (parseSignedTrimmed (trimAscii s))))
+
+; ---------- formatting and CLI ----------
+
+(var formatNumber (lambda (x)
+  (if (same x 0)
+    "0"
+    (x.toPrecision 15))))
+
+(var outLine (lambda (s)
+  (process.stdout.write (+ s "\n"))))
+
+(var failCli (lambda (msg)
+  (process.stderr.write (+ msg "\n") (lambda () (process.exit 1)))))
+
+(var cliResult (lambda (res)
+  (if (isErr res)
+    (failCli res)
+    (process.stdout.write (+ (formatNumber res) "\n")))))
+
+(var runStdin (lambda (ans deg)
+  (processLines (splitLines (fs.readFileSync 0 "utf8")) ans deg)))
+
+(var splitLines (lambda (s)
+  (s.split "\n")))
+
+(var runCli (lambda (expr hasExpr ans deg)
+  (if hasExpr
+    (cliResult (evaluate expr ans deg))
+    (runStdin ans deg))))
+
+(var parseAnsValue (lambda (args expr hasExpr deg val)
+  (if (isErr val)
+    (failCli errSyntax)
+    (parseCli args expr hasExpr val deg))))
+
+(var parseAnsArg (lambda (s args expr hasExpr deg)
+  (parseAnsValue args expr hasExpr deg (parseSignedNumber s))))
+
+(var cliToken (lambda (tok args expr hasExpr ans deg)
+  (if (same tok "--deg")
+    (parseCli args expr hasExpr ans true)
+    (if (same tok "--ans")
+      (if (same args.length 0)
+        (failCli errSyntax)
+        (parseAnsArg (args.shift) args expr hasExpr deg))
+      (if hasExpr
+        (failCli errSyntax)
+        (parseCli args tok true ans deg))))))
+
+(var parseCli (lambda (args expr hasExpr ans deg)
+  (if (same args.length 0)
+    (runCli expr hasExpr ans deg)
+    (cliToken (args.shift) args expr hasExpr ans deg))))
+
+(var processAnsDirective (lambda (val lines ans deg)
+  (if (isErr val)
+    (do
+      (outLine errSyntax)
+      (processLines lines ans deg))
+    (processLines lines val deg))))
+
+(var handleDirective (lambda (line lines ans deg)
+  (if (same line "#deg")
+    (processLines lines ans true)
+    (if (same line "#rad")
+      (processLines lines ans false)
+      (if (and (line.startsWith "#ans")
+               (> line.length 4)
+               (isWsCode (codeAt line 4)))
+        (processAnsDirective (parseSignedNumber (trimAscii (line.slice 5))) lines ans deg)
+        (do
+          (outLine errSyntax)
+          (processLines lines ans deg)))))))
+
+(var processEval (lambda (lines ans deg res)
+  (if (isErr res)
+    (do
+      (outLine res)
+      (processLines lines ans deg))
+    (do
+      (outLine (formatNumber res))
+      (processLines lines res deg)))))
+
+(var processLine (lambda (line lines ans deg)
+  (if (same line.length 0)
+    false
+    (if (line.startsWith "#")
+      (handleDirective line lines ans deg)
+      (processEval lines ans deg (evaluate line ans deg))))))
+
+(var processLines (lambda (lines ans deg)
+  (if (same lines.length 0)
+    false
+    (setImmediate (lambda () (processLine (trimAscii (lines.shift)) lines ans deg))))))
+
+(var main (lambda ()
+  (parseCli (process.argv.slice 2) "" false 0 false)))
+
+(main)

@@ -1,0 +1,6 @@
+calc.exe
+calc
+*.o
+*.pdb
+zig-cache/
+.zig-cache/

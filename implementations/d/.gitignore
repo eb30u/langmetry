@@ -1,0 +1,6 @@
+calc.exe
+calc
+*.obj
+*.o
+*.pdb
+*.lib

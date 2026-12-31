@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "language": "Fennel",
+  "slug": "fennel",
+  "implementation_version": "1.0.0",
+  "source": "calc.fnl",
+  "source_files": ["calc.fnl", "fennel.lua"],
+  "run": [
+    ["lua", "calc.lua"],
+    ["lua5.4", "calc.lua"]
+  ],
+  "build": [
+    ["lua", "-e", "local f=dofile('fennel.lua'); local s=assert(io.open('calc.fnl','rb')):read('*a'); local code=f.compileString(s, {filename='calc.fnl'}); assert(type(code)=='string', type(code)); local o=assert(io.open('calc.lua','wb')); o:write(code); o:close()"]
+  ],
+  "toolchain": ["lua"],
+  "status": "done",
+  "supported": [
+    "arithmetic", "precedence", "implicit", "postfix", "functions",
+    "trigonometry", "constants", "errors", "ans"
+  ],
+  "features": {
+    "arithmetic": true,
+    "precedence": true,
+    "parentheses": true,
+    "implicit_multiplication": true,
+    "postfix_factorial": true,
+    "postfix_percent": true,
+    "modulo": true,
+    "constants": true,
+    "sqrt": true,
+    "cbrt": true,
+    "abs": true,
+    "ln": true,
+    "log10": true,
+    "log2": true,
+    "exp": true,
+    "trig": true,
+    "inverse_trig": true,
+    "hyperbolic": true,
+    "inverse_hyperbolic": true,
+    "floor": true,
+    "ceil": true,
+    "round": true,
+    "degrees_radians": true,
+    "ans": true,
+    "error_handling": true,
+    "factorial": true,
+    "division_by_zero": true,
+    "syntax_errors": true,
+    "domain_errors": true,
+    "overflow_errors": true,
+    "complex_numbers": false,
+    "matrix_operations": false,
+    "unit_conversion": false,
+    "symbolic_math": false,
+    "arbitrary_precision": false
+  },
+  "feature_tiers": {
+    "mandatory": [
+      "arithmetic", "precedence", "parentheses", "implicit_multiplication",
+      "postfix_factorial", "postfix_percent", "modulo", "constants", "sqrt",
+      "factorial", "degrees_radians", "ans", "error_handling",
+      "division_by_zero", "syntax_errors", "domain_errors", "overflow_errors"
+    ],
+    "optional": [
+      "cbrt", "abs", "ln", "log10", "log2", "exp", "trig", "inverse_trig",
+      "hyperbolic", "inverse_hyperbolic", "floor", "ceil", "round",
+      "complex_numbers", "matrix_operations", "unit_conversion",
+      "symbolic_math", "arbitrary_precision"
+    ]
+  },
+  "dependencies": [],
+  "compiler": {
+    "name": "fennel",
+    "version": null,
+    "kind": "compiler"
+  },
+  "license": "unspecified",
+  "description": "Fennel implementation of the Polycalc expression evaluator, compiled to Lua 5.4 with the vendored Fennel compiler; hand-written functional tokenizer, recursive-descent parser, and tree-walking evaluator.",
+  "notes": "Vendored fennel.lua compiler (Fennel 1.6.0 single-file distribution); the build step compiles calc.fnl to calc.lua. Lua 5.4 standard library only.",
+  "web": {
+    "browser": null,
+    "piston": null,
+    "tio": "fennel",
+    "local": "fennel"
+  }
+}

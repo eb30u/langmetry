@@ -1,0 +1,4 @@
+calc.exe
+*.o
+*.ali
+b~*

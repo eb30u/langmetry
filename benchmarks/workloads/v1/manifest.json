@@ -1,0 +1,95 @@
+{
+  "version": "workloads.v1",
+  "schema_version": "1.0.0",
+  "generator": "benchmarks/workloads/generate.py",
+  "generator_version": "1.0.0",
+  "reference": "benchmarks/runner/reference.py",
+  "seed": 20261229,
+  "tolerance": 1e-09,
+  "supported_kinds": [
+    "single",
+    "mixed",
+    "trig",
+    "nested",
+    "precision",
+    "errors"
+  ],
+  "supported_sizes": [
+    1,
+    100,
+    1000,
+    10000,
+    100000,
+    1000000
+  ],
+  "default_workloads": [
+    "single",
+    "mixed_100",
+    "mixed_1000",
+    "mixed_10000",
+    "trig_100",
+    "nested_100",
+    "precision_50",
+    "errors_50"
+  ],
+  "files": [
+    {
+      "workload_id": "single",
+      "kind": "single",
+      "count": 1,
+      "path": "single.json",
+      "sha256": "12339f16c78a064ff0b69336365255a28c4a44c6032fa26d2109f02bd1ee7b22"
+    },
+    {
+      "workload_id": "mixed_100",
+      "kind": "mixed",
+      "count": 100,
+      "path": "mixed_100.json",
+      "sha256": "1ddc1143f5d974b450238656ebf69a5e32e7354ea193f5c80922837092bf74e8"
+    },
+    {
+      "workload_id": "mixed_1000",
+      "kind": "mixed",
+      "count": 1000,
+      "path": "mixed_1000.json",
+      "sha256": "c2781fe90a666f6fcc1dc5bb906b5e88b5284d7a2b2e9b03a0255c887571c738"
+    },
+    {
+      "workload_id": "mixed_10000",
+      "kind": "mixed",
+      "count": 10000,
+      "path": "mixed_10000.json",
+      "sha256": "0ef4d36576d50d465567f990a6a4bf753959d55a512206586a387861ceb5252a"
+    },
+    {
+      "workload_id": "trig_100",
+      "kind": "trig",
+      "count": 100,
+      "path": "trig_100.json",
+      "sha256": "606f36ee03da6f841175983eb789998fab794a6a3ecd4a880caf07c9227b04ff"
+    },
+    {
+      "workload_id": "nested_100",
+      "kind": "nested",
+      "count": 100,
+      "path": "nested_100.json",
+      "sha256": "5041e3365b1c7d4be2c5d7364937df342db7bed015a20d2bd961576a4d1ea065"
+    },
+    {
+      "workload_id": "precision_50",
+      "kind": "precision",
+      "count": 50,
+      "path": "precision_50.json",
+      "sha256": "39fb424f4f17f5a7032e65c7231357c5e99fc2120492c99a62f451ddffe4519b"
+    },
+    {
+      "workload_id": "errors_50",
+      "kind": "errors",
+      "count": 50,
+      "path": "errors_50.json",
+      "sha256": "a149e401cd7aff157a007d9f02fe4f6714a602c504b458a76ea86e34712fa4cb"
+    }
+  ],
+  "determinism": "Same (kind, count, seed) produces byte-identical cases; expected values are computed by the high-precision reference.",
+  "notes": "Committed files use seed 20261229. Generate larger workloads on demand with --kind and --size/--count."
+}

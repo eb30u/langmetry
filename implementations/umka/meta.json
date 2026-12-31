@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0.0",
+  "language": "Umka",
+  "slug": "umka",
+  "implementation_version": "1.0.0",
+  "source": "calc.um",
+  "source_files": [
+    "calc.um"
+  ],
+  "run": [
+    [
+      "umka",
+      "calc.um"
+    ]
+  ],
+  "build": null,
+  "toolchain": [
+    "umka"
+  ],
+  "status": "done",
+  "supported": [
+    "arithmetic",
+    "precedence",
+    "implicit",
+    "postfix",
+    "functions",
+    "trigonometry",
+    "constants",
+    "errors",
+    "ans"
+  ],
+  "features": {
+    "arithmetic": true,
+    "precedence": true,
+    "parentheses": true,
+    "implicit_multiplication": true,
+    "postfix_factorial": true,
+    "postfix_percent": true,
+    "modulo": true,
+    "constants": true,
+    "sqrt": true,
+    "cbrt": true,
+    "abs": true,
+    "ln": true,
+    "log10": true,
+    "log2": true,
+    "exp": true,
+    "trig": true,
+    "inverse_trig": true,
+    "hyperbolic": true,
+    "inverse_hyperbolic": true,
+    "floor": true,
+    "ceil": true,
+    "round": true,
+    "degrees_radians": true,
+    "ans": true,
+    "error_handling": true,
+    "factorial": true,
+    "division_by_zero": true,
+    "syntax_errors": true,
+    "domain_errors": true,
+    "overflow_errors": true,
+    "complex_numbers": false,
+    "matrix_operations": false,
+    "unit_conversion": false,
+    "symbolic_math": false,
+    "arbitrary_precision": false
+  },
+  "feature_tiers": {
+    "mandatory": [
+      "arithmetic",
+      "precedence",
+      "parentheses",
+      "implicit_multiplication",
+      "postfix_factorial",
+      "postfix_percent",
+      "modulo",
+      "constants",
+      "sqrt",
+      "factorial",
+      "degrees_radians",
+      "ans",
+      "error_handling",
+      "division_by_zero",
+      "syntax_errors",
+      "domain_errors",
+      "overflow_errors"
+    ],
+    "optional": [
+      "cbrt",
+      "abs",
+      "ln",
+      "log10",
+      "log2",
+      "exp",
+      "trig",
+      "inverse_trig",
+      "hyperbolic",
+      "inverse_hyperbolic",
+      "floor",
+      "ceil",
+      "round",
+      "complex_numbers",
+      "matrix_operations",
+      "unit_conversion",
+      "symbolic_math",
+      "arbitrary_precision"
+    ]
+  },
+  "dependencies": [],
+  "compiler": {
+    "name": "umka",
+    "version": "2.0",
+    "kind": "interpreter"
+  },
+  "license": "unspecified",
+  "description": "Umka native expression parser and scientific calculator.",
+  "notes": "Umka 2.0 with embedded std.um. The recursive descent evaluator implements missing mathematical primitives in source.",
+  "web": {
+    "browser": null,
+    "piston": null,
+    "tio": null,
+    "local": "umka"
+  }
+}

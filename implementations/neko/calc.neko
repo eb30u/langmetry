@@ -1,0 +1,865 @@
+// Polycalc engineering calculator for NekoVM (Neko 2.4).
+// Hand-written tokenizer and recursive-descent parser, using std.ndll math/I/O
+// primitives loaded through $loader.loadprim. No external calculator is called.
+// Note: in Neko, && and || bind tighter than comparisons, so every comparison
+// participating in && or || is explicitly parenthesized.
+
+// ---------------------------------------------------------------------------
+// Native std.ndll primitives
+// ---------------------------------------------------------------------------
+
+var load_std_prim = function(name, nargs) {
+	return $loader.loadprim("std@" + name, nargs);
+};
+
+var M_SQRT = load_std_prim("math_sqrt", 1);
+var M_POW = load_std_prim("math_pow", 2);
+var M_ABS = load_std_prim("math_abs", 1);
+var M_LOG = load_std_prim("math_log", 1);
+var M_EXP = load_std_prim("math_exp", 1);
+var M_SIN = load_std_prim("math_sin", 1);
+var M_COS = load_std_prim("math_cos", 1);
+var M_TAN = load_std_prim("math_tan", 1);
+var M_ASIN = load_std_prim("math_asin", 1);
+var M_ACOS = load_std_prim("math_acos", 1);
+var M_ATAN = load_std_prim("math_atan", 1);
+var M_FFLOOR = load_std_prim("math_ffloor", 1);
+var M_FCEIL = load_std_prim("math_fceil", 1);
+
+var F_STDIN_OPEN = load_std_prim("file_stdin", 0);
+var F_STDOUT_OPEN = load_std_prim("file_stdout", 0);
+var F_STDERR_OPEN = load_std_prim("file_stderr", 0);
+var F_READ_CHAR = load_std_prim("file_read_char", 1);
+var F_WRITE = load_std_prim("file_write", 4);
+var F_FLUSH = load_std_prim("file_flush", 1);
+var SYS_EXIT = load_std_prim("sys_exit", 1);
+
+var STDIN_H = F_STDIN_OPEN();
+var STDOUT_H = F_STDOUT_OPEN();
+var STDERR_H = F_STDERR_OPEN();
+
+// ---------------------------------------------------------------------------
+// Constants and token kinds
+// ---------------------------------------------------------------------------
+
+var C_PI = 3.14159265358979323846;
+var C_E = 2.71828182845904523536;
+var C_TAU = 6.28318530717958647692;
+var C_PHI = (1.0 + M_SQRT(5.0)) / 2.0;
+var C_LN2 = 0.69314718055994530942;
+var C_LN10 = 2.30258509299404568402;
+var C_DEG2RAD = C_PI / 180.0;
+var C_RAD2DEG = 180.0 / C_PI;
+
+var TK_NUM = 1;
+var TK_IDENT = 2;
+var TK_PLUS = 3;
+var TK_MINUS = 4;
+var TK_STAR = 5;
+var TK_SLASH = 6;
+var TK_CARET = 7;
+var TK_LPAREN = 8;
+var TK_RPAREN = 9;
+var TK_BANG = 10;
+var TK_PERCENT = 11;
+var TK_EOF = 12;
+
+// ---------------------------------------------------------------------------
+// String and I/O helpers
+// ---------------------------------------------------------------------------
+
+var is_space_code = function(c) {
+	return (c == 32) || (c == 9) || (c == 10) || (c == 13) || (c == 12) || (c == 11);
+};
+
+var is_digit_code = function(c) {
+	return (c >= 48) && (c <= 57);
+};
+
+var is_alpha_code = function(c) {
+	return ((c >= 65) && (c <= 90)) || ((c >= 97) && (c <= 122)) || (c == 95);
+};
+
+var trim_str = function(s) {
+	var n = $ssize(s);
+	var a = 0;
+	while ((a < n) && is_space_code($sget(s, a))) {
+		a = a + 1;
+	}
+	var b = n;
+	while ((b > a) && is_space_code($sget(s, b - 1))) {
+		b = b - 1;
+	}
+	return $ssub(s, a, b - a);
+};
+
+var write_all = function(f, s) {
+	var len = $ssize(s);
+	var off = 0;
+	while (off < len) {
+		var n = F_WRITE(f, s, off, len - off);
+		if (n <= 0) {
+			break;
+		}
+		off = off + n;
+	}
+	F_FLUSH(f);
+};
+
+var err_kind = function(e) {
+	if ($typeof(e) != 4) {
+		return "syntax";
+	}
+	if ((e == "syntax") || (e == "division by zero") || (e == "domain") || (e == "overflow")) {
+		return e;
+	}
+	return "syntax";
+};
+
+var format_number = function(v) {
+	if (v == 0.0) {
+		return "0";
+	}
+	return $string(v);
+};
+
+var is_func_name = function(name) {
+	return (name == "sqrt") || (name == "cbrt") || (name == "abs") || (name == "ln") ||
+		(name == "log") || (name == "log2") || (name == "exp") ||
+		(name == "sin") || (name == "cos") || (name == "tan") ||
+		(name == "asin") || (name == "acos") || (name == "atan") ||
+		(name == "sinh") || (name == "cosh") || (name == "tanh") ||
+		(name == "asinh") || (name == "acosh") || (name == "atanh") ||
+		(name == "floor") || (name == "ceil") || (name == "round");
+};
+
+// ---------------------------------------------------------------------------
+// Tokenizer
+// ---------------------------------------------------------------------------
+
+var tokenize = function(src) {
+	var n = $ssize(src);
+	var tokens = $amake(n + 2);
+	var count = 0;
+	var i = 0;
+	while (i < n) {
+		var c = $sget(src, i);
+		if (is_space_code(c)) {
+			i = i + 1;
+		} else if (is_digit_code(c) || ((c == 46) && ((i + 1) < n) && is_digit_code($sget(src, i + 1)))) {
+			var start = i;
+			while ((i < n) && is_digit_code($sget(src, i))) {
+				i = i + 1;
+			}
+			if ((i < n) && ($sget(src, i) == 46)) {
+				i = i + 1;
+				while ((i < n) && is_digit_code($sget(src, i))) {
+					i = i + 1;
+				}
+			}
+			if ((i < n) && (($sget(src, i) == 101) || ($sget(src, i) == 69))) {
+				var j = i + 1;
+				if ((j < n) && (($sget(src, j) == 43) || ($sget(src, j) == 45))) {
+					j = j + 1;
+				}
+				if ((j < n) && is_digit_code($sget(src, j))) {
+					i = j + 1;
+					while ((i < n) && is_digit_code($sget(src, i))) {
+						i = i + 1;
+					}
+				}
+			}
+			var text = $ssub(src, start, i - start);
+			var val = $float(text);
+			if (val == null) {
+				$throw("syntax");
+			}
+			if ($isnan(val)) {
+				$throw("syntax");
+			}
+			tokens[count] = { k => TK_NUM, t => text, v => val };
+			count = count + 1;
+		} else if (is_alpha_code(c)) {
+			var starti = i;
+			while ((i < n) && (is_alpha_code($sget(src, i)) || is_digit_code($sget(src, i)))) {
+				i = i + 1;
+			}
+			tokens[count] = { k => TK_IDENT, t => $ssub(src, starti, i - starti), v => 0.0 };
+			count = count + 1;
+		} else {
+			var kind = 0;
+			if (c == 43) {
+				kind = TK_PLUS;
+			} else if (c == 45) {
+				kind = TK_MINUS;
+			} else if (c == 42) {
+				kind = TK_STAR;
+			} else if (c == 47) {
+				kind = TK_SLASH;
+			} else if (c == 94) {
+				kind = TK_CARET;
+			} else if (c == 40) {
+				kind = TK_LPAREN;
+			} else if (c == 41) {
+				kind = TK_RPAREN;
+			} else if (c == 33) {
+				kind = TK_BANG;
+			} else if (c == 37) {
+				kind = TK_PERCENT;
+			} else {
+				$throw("syntax");
+			}
+			tokens[count] = { k => kind, t => $ssub(src, i, 1), v => 0.0 };
+			count = count + 1;
+			i = i + 1;
+		}
+	}
+	tokens[count] = { k => TK_EOF, t => "", v => 0.0 };
+	return tokens;
+};
+
+// ---------------------------------------------------------------------------
+// Parser / evaluator (sequential state object; methods use this)
+// ---------------------------------------------------------------------------
+
+var P = $new(null);
+P.tokens = null;
+P.pos = 0;
+P.ans = 0.0;
+P.deg = false;
+
+P.peek = function() {
+	return this.tokens[this.pos];
+};
+
+P.advance = function() {
+	var tok = this.tokens[this.pos];
+	this.pos = this.pos + 1;
+	return tok;
+};
+
+P.finite = function(x) {
+	if (($isnan(x)) || ($isinfinite(x))) {
+		$throw("overflow");
+	}
+	return x;
+};
+
+P.factorial = function(x) {
+	if (($isnan(x)) || ($isinfinite(x))) {
+		$throw("overflow");
+	}
+	if ((x < 0.0) || (x != M_FFLOOR(x))) {
+		$throw("domain");
+	}
+	if (x > 170.0) {
+		$throw("overflow");
+	}
+	var result = 1.0;
+	var k = 2.0;
+	while (k <= x) {
+		result = result * k;
+		k = k + 1.0;
+	}
+	return this.finite(result);
+};
+
+P.power = function(base, exponent) {
+	if (exponent == 0.0) {
+		return 1.0;
+	}
+	if (base == 0.0) {
+		if (exponent < 0.0) {
+			$throw("domain");
+		}
+		return 0.0;
+	}
+	if (base < 0.0) {
+		if (exponent != M_FFLOOR(exponent)) {
+			$throw("domain");
+		}
+		var q2 = exponent / 2.0;
+		var mag = M_POW(-base, exponent);
+		if (q2 != M_FFLOOR(q2)) {
+			mag = -mag;
+		}
+		return this.finite(mag);
+	}
+	var r = M_POW(base, exponent);
+	if ($isnan(r)) {
+		$throw("domain");
+	}
+	return this.finite(r);
+};
+
+P.fmod = function(a, b) {
+	if (b == 0.0) {
+		$throw("division by zero");
+	}
+	var q = a / b;
+	if (($isinfinite(q)) || ($isnan(q))) {
+		return 0.0;
+	}
+	if (q >= 0.0) {
+		q = M_FFLOOR(q);
+	} else {
+		q = M_FCEIL(q);
+	}
+	return this.finite(a - q * b);
+};
+
+P.cbrt_pos = function(x) {
+	if (x == 0.0) {
+		return 0.0;
+	}
+	var y = M_POW(x, 0.33333333333333333333);
+	y = (2.0 * y + x / (y * y)) / 3.0;
+	y = (2.0 * y + x / (y * y)) / 3.0;
+	return this.finite(y);
+};
+
+P.sinh_calc = function(x) {
+	if (x == 0.0) {
+		return 0.0;
+	}
+	if ((x > -0.5) && (x < 0.5)) {
+		var x2 = x * x;
+		var term = x;
+		var total = x;
+		var n = 1.0;
+		while (n < 15.0) {
+			term = term * x2 / ((2.0 * n) * (2.0 * n + 1.0));
+			total = total + term;
+			n = n + 1.0;
+		}
+		return total;
+	}
+	var r = (M_EXP(x) - M_EXP(-x)) / 2.0;
+	return this.finite(r);
+};
+
+P.cosh_calc = function(x) {
+	if ((x > -0.5) && (x < 0.5)) {
+		var x2 = x * x;
+		var term = 1.0;
+		var total = 1.0;
+		var n = 1.0;
+		while (n < 15.0) {
+			term = term * x2 / ((2.0 * n - 1.0) * (2.0 * n));
+			total = total + term;
+			n = n + 1.0;
+		}
+		return total;
+	}
+	var r = (M_EXP(x) + M_EXP(-x)) / 2.0;
+	return this.finite(r);
+};
+
+P.call_fn = function(name, x) {
+	var deg = this.deg;
+	if (name == "sqrt") {
+		if (x < 0.0) {
+			$throw("domain");
+		}
+		return this.finite(M_SQRT(x));
+	}
+	if (name == "cbrt") {
+		if (x < 0.0) {
+			return -this.cbrt_pos(-x);
+		}
+		return this.cbrt_pos(x);
+	}
+	if (name == "abs") {
+		return this.finite(M_ABS(x));
+	}
+	if (name == "ln") {
+		if (x <= 0.0) {
+			$throw("domain");
+		}
+		return this.finite(M_LOG(x));
+	}
+	if (name == "log") {
+		if (x <= 0.0) {
+			$throw("domain");
+		}
+		return this.finite(M_LOG(x) / C_LN10);
+	}
+	if (name == "log2") {
+		if (x <= 0.0) {
+			$throw("domain");
+		}
+		return this.finite(M_LOG(x) / C_LN2);
+	}
+	if (name == "exp") {
+		return this.finite(M_EXP(x));
+	}
+	if ((name == "sin") || (name == "cos") || (name == "tan")) {
+		var rad = x;
+		if (deg) {
+			rad = x * C_DEG2RAD;
+		}
+		if (name == "sin") {
+			return this.finite(M_SIN(rad));
+		}
+		if (name == "cos") {
+			return this.finite(M_COS(rad));
+		}
+		return this.finite(M_TAN(rad));
+	}
+	if ((name == "asin") || (name == "acos") || (name == "atan")) {
+		if (((name == "asin") || (name == "acos")) && ((x < -1.0) || (x > 1.0))) {
+			$throw("domain");
+		}
+		var res = 0.0;
+		if (name == "asin") {
+			res = M_ASIN(x);
+		} else if (name == "acos") {
+			res = M_ACOS(x);
+		} else {
+			res = M_ATAN(x);
+		}
+		if (deg) {
+			res = res * C_RAD2DEG;
+		}
+		return this.finite(res);
+	}
+	if (name == "sinh") {
+		return this.sinh_calc(x);
+	}
+	if (name == "cosh") {
+		return this.cosh_calc(x);
+	}
+	if (name == "tanh") {
+		if (x == 0.0) {
+			return 0.0;
+		}
+		var neg = false;
+		if (x < 0.0) {
+			neg = true;
+		}
+		var a = x;
+		if (neg) {
+			a = -x;
+		}
+		var t = 0.0;
+		if (a < 0.5) {
+			t = this.sinh_calc(a) / this.cosh_calc(a);
+		} else if (a > 350.0) {
+			t = 1.0;
+		} else {
+			var e = M_EXP(-2.0 * a);
+			t = (1.0 - e) / (1.0 + e);
+		}
+		if (neg) {
+			t = -t;
+		}
+		return this.finite(t);
+	}
+	if (name == "asinh") {
+		if (x == 0.0) {
+			return 0.0;
+		}
+		var neg2 = false;
+		if (x < 0.0) {
+			neg2 = true;
+		}
+		var a2 = x;
+		if (neg2) {
+			a2 = -x;
+		}
+		var r2 = 0.0;
+		var big1 = M_POW(10.0, 150.0);
+		if (a2 > big1) {
+			r2 = M_LOG(a2) + C_LN2;
+		} else {
+			r2 = M_LOG(a2 + M_SQRT(a2 * a2 + 1.0));
+		}
+		if (neg2) {
+			r2 = -r2;
+		}
+		return this.finite(r2);
+	}
+	if (name == "acosh") {
+		if (x < 1.0) {
+			$throw("domain");
+		}
+		if (x == 1.0) {
+			return 0.0;
+		}
+		var big2 = M_POW(10.0, 150.0);
+		if (x > big2) {
+			return this.finite(M_LOG(x) + C_LN2);
+		}
+		var a3 = M_SQRT((x + 1.0) / 2.0);
+		var b3 = M_SQRT((x - 1.0) / 2.0);
+		return this.finite(2.0 * M_LOG(a3 + b3));
+	}
+	if (name == "atanh") {
+		if ((x <= -1.0) || (x >= 1.0)) {
+			$throw("domain");
+		}
+		return this.finite(0.5 * M_LOG((1.0 + x) / (1.0 - x)));
+	}
+	if (name == "floor") {
+		return this.finite(M_FFLOOR(x));
+	}
+	if (name == "ceil") {
+		return this.finite(M_FCEIL(x));
+	}
+	if (name == "round") {
+		if (x >= 0.0) {
+			return this.finite(M_FFLOOR(x + 0.5));
+		}
+		return this.finite(M_FCEIL(x - 0.5));
+	}
+	$throw("syntax");
+};
+
+P.parse_primary = function() {
+	var tok = this.peek();
+	if (tok.k == TK_NUM) {
+		this.advance();
+		return this.finite(tok.v);
+	}
+	if (tok.k == TK_LPAREN) {
+		this.advance();
+		var value = this.parse_add();
+		if (this.peek().k != TK_RPAREN) {
+			$throw("syntax");
+		}
+		this.advance();
+		return value;
+	}
+	if (tok.k == TK_IDENT) {
+		var name = tok.t;
+		if (name == "ans") {
+			this.advance();
+			return this.finite(this.ans);
+		}
+		if (name == "pi") {
+			this.advance();
+			return C_PI;
+		}
+		if (name == "e") {
+			this.advance();
+			return C_E;
+		}
+		if (name == "tau") {
+			this.advance();
+			return C_TAU;
+		}
+		if (name == "phi") {
+			this.advance();
+			return C_PHI;
+		}
+		if (is_func_name(name)) {
+			this.advance();
+			if (this.peek().k != TK_LPAREN) {
+				$throw("syntax");
+			}
+			this.advance();
+			var arg = this.parse_add();
+			if (this.peek().k != TK_RPAREN) {
+				$throw("syntax");
+			}
+			this.advance();
+			return this.call_fn(name, arg);
+		}
+		$throw("syntax");
+	}
+	$throw("syntax");
+};
+
+P.parse_postfix = function() {
+	var value = this.parse_primary();
+	while (true) {
+		var tok = this.peek();
+		if (tok.k == TK_BANG) {
+			this.advance();
+			value = this.factorial(value);
+		} else if (tok.k == TK_PERCENT) {
+			this.advance();
+			value = this.finite(value / 100.0);
+		} else {
+			break;
+		}
+	}
+	return value;
+};
+
+P.parse_power = function() {
+	var base = this.parse_postfix();
+	if (this.peek().k == TK_CARET) {
+		this.advance();
+		var exponent = this.parse_unary();
+		return this.power(base, exponent);
+	}
+	return base;
+};
+
+P.parse_unary = function() {
+	var tok = this.peek();
+	if (tok.k == TK_PLUS) {
+		this.advance();
+		return this.parse_unary();
+	}
+	if (tok.k == TK_MINUS) {
+		this.advance();
+		return this.finite(-this.parse_unary());
+	}
+	return this.parse_power();
+};
+
+P.parse_mul = function() {
+	var value = this.parse_unary();
+	while (true) {
+		var tok = this.peek();
+		if (tok.k == TK_STAR) {
+			this.advance();
+			var rhs1 = this.parse_unary();
+			value = this.finite(value * rhs1);
+		} else if (tok.k == TK_SLASH) {
+			this.advance();
+			var rhs2 = this.parse_unary();
+			if (rhs2 == 0.0) {
+				$throw("division by zero");
+			}
+			value = this.finite(value / rhs2);
+		} else if ((tok.k == TK_IDENT) && (tok.t == "mod")) {
+			this.advance();
+			var rhs3 = this.parse_unary();
+			if (rhs3 == 0.0) {
+				$throw("division by zero");
+			}
+			value = this.fmod(value, rhs3);
+		} else if ((tok.k == TK_LPAREN) || ((tok.k == TK_IDENT) && (tok.t != "mod"))) {
+			var rhs4 = this.parse_unary();
+			value = this.finite(value * rhs4);
+		} else {
+			break;
+		}
+	}
+	return value;
+};
+
+P.parse_add = function() {
+	var value = this.parse_mul();
+	while (true) {
+		var tok = this.peek();
+		if (tok.k == TK_PLUS) {
+			this.advance();
+			var rhs1 = this.parse_mul();
+			value = this.finite(value + rhs1);
+		} else if (tok.k == TK_MINUS) {
+			this.advance();
+			var rhs2 = this.parse_mul();
+			value = this.finite(value - rhs2);
+		} else {
+			break;
+		}
+	}
+	return value;
+};
+
+P.parse_all = function() {
+	if (this.peek().k == TK_EOF) {
+		$throw("syntax");
+	}
+	var value = this.parse_add();
+	if (this.peek().k != TK_EOF) {
+		$throw("syntax");
+	}
+	return this.finite(value);
+};
+
+var evaluate = function(expr, ans, deg) {
+	var toks = tokenize(expr);
+	P.tokens = toks;
+	P.pos = 0;
+	P.ans = ans;
+	P.deg = deg;
+	return P.parse_all();
+};
+
+// ---------------------------------------------------------------------------
+// CLI and stdin protocol
+// ---------------------------------------------------------------------------
+
+var parse_ans_arg = function(s) {
+	var v = $float(s);
+	if (v == null) {
+		$throw("syntax");
+	}
+	if ($isnan(v)) {
+		$throw("syntax");
+	}
+	return v;
+};
+
+var apply_directive = function(line, st) {
+	var ln = $ssize(line);
+	var ws = 0;
+	while ((ws < ln) && is_space_code($sget(line, ws))) {
+		ws = ws + 1;
+	}
+	var we = ws;
+	while ((we < ln) && $not(is_space_code($sget(line, we)))) {
+		we = we + 1;
+	}
+	var cmd = $ssub(line, ws, we - ws);
+	if (cmd == "#deg") {
+		st.deg = true;
+	} else if (cmd == "#rad") {
+		st.deg = false;
+	} else if (cmd == "#ans") {
+		var ns = we;
+		while ((ns < ln) && is_space_code($sget(line, ns))) {
+			ns = ns + 1;
+		}
+		var ne = ns;
+		while ((ne < ln) && $not(is_space_code($sget(line, ne)))) {
+			ne = ne + 1;
+		}
+		if (ne > ns) {
+			var numstr = $ssub(line, ns, ne - ns);
+			var v = $float(numstr);
+			if (v != null) {
+				if ($not($isnan(v))) {
+					st.ans = v;
+				}
+			}
+		}
+	}
+};
+
+var run_stdin_expr = function(line, st) {
+	try {
+		var r = evaluate(line, st.ans, st.deg);
+		write_all(STDOUT_H, format_number(r) + "\n");
+		st.ans = r;
+	} catch e {
+		write_all(STDOUT_H, "Error: " + err_kind(e) + "\n");
+	}
+};
+
+var handle_stdin_line = function(raw, st) {
+	var line = trim_str(raw);
+	if (line == "") {
+		return false;
+	}
+	if ($sget(line, 0) == 35) {
+		apply_directive(line, st);
+		return true;
+	}
+	run_stdin_expr(line, st);
+	return true;
+};
+
+var run_stdin = function(init_deg, init_ans) {
+	var st = { deg => init_deg, ans => init_ans };
+	var cap = 256;
+	var linebuf = $smake(cap);
+	var blen = 0;
+	var done = false;
+	while ($not(done)) {
+		var c = -1;
+		try {
+			var got = F_READ_CHAR(STDIN_H);
+			if (got != null) {
+				c = got;
+			}
+		} catch ex {
+			c = -1;
+		}
+		if (c < 0) {
+			if (blen > 0) {
+				var tail = $ssub(linebuf, 0, blen);
+				handle_stdin_line(tail, st);
+			}
+			done = true;
+		} else if (c == 10) {
+			var cur = $ssub(linebuf, 0, blen);
+			blen = 0;
+			if ($not(handle_stdin_line(cur, st))) {
+				done = true;
+			}
+		} else {
+			if (blen >= cap) {
+				var newcap = cap * 2;
+				var newbuf = $smake(newcap);
+				$sblit(newbuf, 0, linebuf, 0, blen);
+				linebuf = newbuf;
+				cap = newcap;
+			}
+			$sset(linebuf, blen, c);
+			blen = blen + 1;
+		}
+	}
+	SYS_EXIT(0);
+};
+
+var fail_cli = function(e) {
+	write_all(STDERR_H, "Error: " + err_kind(e) + "\n");
+	SYS_EXIT(1);
+};
+
+var main = function() {
+	var args = $loader.args;
+	var nargs = $asize(args);
+	var deg = false;
+	var ans = 0.0;
+	var pos = $amake(nargs + 1);
+	var npos = 0;
+	var i = 0;
+
+	try {
+		while (i < nargs) {
+			var a = args[i];
+			if (a == "--deg") {
+				deg = true;
+			} else if (a == "--rad") {
+				deg = false;
+			} else if (a == "--ans") {
+				if (i + 1 >= nargs) {
+					$throw("syntax");
+				}
+				i = i + 1;
+				ans = parse_ans_arg(args[i]);
+			} else if ((a == "--help") || (a == "-h")) {
+				write_all(STDOUT_H, "Usage: calc.neko [--deg|--rad] [--ans N] <expr>\n");
+				SYS_EXIT(0);
+			} else {
+				pos[npos] = a;
+				npos = npos + 1;
+			}
+			i = i + 1;
+		}
+	} catch ef {
+		fail_cli(ef);
+	}
+
+	if (npos == 0) {
+		run_stdin(deg, ans);
+		SYS_EXIT(0);
+	}
+
+	var expr = "";
+	var j = 0;
+	while (j < npos) {
+		if (j > 0) {
+			expr = expr + " ";
+		}
+		expr = expr + pos[j];
+		j = j + 1;
+	}
+
+	try {
+		var result = evaluate(expr, ans, deg);
+		write_all(STDOUT_H, format_number(result) + "\n");
+		SYS_EXIT(0);
+	} catch es {
+		fail_cli(es);
+	}
+};
+
+main();

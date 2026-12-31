@@ -1,0 +1,6 @@
+# Scoped only to the new v0.2-beta bundle so its sha256 checksums verify
+# identically on fresh Windows and Linux checkouts (no effect on v0.1-beta).
+/datasets/v0.2-beta/** text eol=lf
+/datasets/v0.2-beta/**/*.parquet binary
+website/langmetry/* text eol=lf
+website/langmetry/*.woff2 binary

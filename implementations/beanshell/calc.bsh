@@ -1,0 +1,757 @@
+// calc.bsh -- standalone scientific calculator for BeanShell 2.0b6 / Java 17.
+// Own tokenizer + recursive-descent parser (no eval, no external libraries).
+
+import java.io.*;
+import java.math.BigDecimal;
+
+// Token kinds.
+int T_NUM = 0;
+int T_CONST = 1;
+int T_FUNC = 2;
+int T_OP = 3;
+int T_END = 4;
+
+// Token buffer and parser state.
+int[] gType = new int[1];
+String[] gText = new String[1];
+double[] gNum = new double[1];
+int gN = 0;
+int gPos = 0;
+
+// Evaluation state.
+String gErr = null;
+boolean gDeg = false;
+double gAns = 0.0;
+
+void fail(String msg) {
+    if (gErr == null) gErr = msg;
+}
+
+boolean isDigit(char c) {
+    int x = (int) c;
+    return x >= 48 && x <= 57;
+}
+
+boolean isLetter(char c) {
+    int x = (int) c;
+    return (x >= 65 && x <= 90) || (x >= 97 && x <= 122);
+}
+
+boolean isIdentChar(char c) {
+    if (isLetter(c)) return true;
+    if (isDigit(c)) return true;
+    return ((int) c) == 95;
+}
+
+boolean isSpace(char c) {
+    int x = (int) c;
+    return x == 32 || x == 9 || x == 10 || x == 11 || x == 12 || x == 13;
+}
+
+boolean isFunction(String w) {
+    if (w.equals("sqrt") || w.equals("cbrt") || w.equals("abs")) return true;
+    if (w.equals("ln") || w.equals("log") || w.equals("log2") || w.equals("exp")) return true;
+    if (w.equals("sin") || w.equals("cos") || w.equals("tan")) return true;
+    if (w.equals("asin") || w.equals("acos") || w.equals("atan")) return true;
+    if (w.equals("sinh") || w.equals("cosh") || w.equals("tanh")) return true;
+    if (w.equals("asinh") || w.equals("acosh") || w.equals("atanh")) return true;
+    if (w.equals("floor") || w.equals("ceil") || w.equals("round")) return true;
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Tokenizer
+// ---------------------------------------------------------------------------
+
+void tokenize(String s) {
+    int len = s.length();
+    int cap = len + 2;
+    gType = new int[cap];
+    gText = new String[cap];
+    gNum = new double[cap];
+    gN = 0;
+    gPos = 0;
+    int i = 0;
+    while (i < len) {
+        char c = s.charAt(i);
+        if (isSpace(c)) {
+            i++;
+            continue;
+        }
+        // Number: digits [. digits] [ (e|E) [+|-] digits ], or .digits
+        if (isDigit(c) || (c == '.' && i + 1 < len && isDigit(s.charAt(i + 1)))) {
+            int start = i;
+            while (i < len && isDigit(s.charAt(i))) i++;
+            if (i < len && s.charAt(i) == '.') {
+                i++;
+                while (i < len && isDigit(s.charAt(i))) i++;
+            }
+            if (i < len && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+                int j = i + 1;
+                if (j < len && (s.charAt(j) == '+' || s.charAt(j) == '-')) j++;
+                if (j < len && isDigit(s.charAt(j))) {
+                    j++;
+                    while (j < len && isDigit(s.charAt(j))) j++;
+                    i = j;
+                }
+            }
+            String numText = s.substring(start, i);
+            double val = 0.0;
+            try {
+                val = Double.parseDouble(numText);
+            } catch (Exception ex) {
+                fail("Error: syntax");
+                return;
+            }
+            gType[gN] = T_NUM;
+            gText[gN] = numText;
+            gNum[gN] = val;
+            gN++;
+            continue;
+        }
+        // Identifier: constant, function, or "mod"
+        if (isLetter(c) || ((int) c) == 95) {
+            int wstart = i;
+            i++;
+            while (i < len && isIdentChar(s.charAt(i))) i++;
+            String word = s.substring(wstart, i);
+            if (word.equals("pi") || word.equals("e") || word.equals("tau") || word.equals("phi") || word.equals("ans")) {
+                gType[gN] = T_CONST;
+                gText[gN] = word;
+                gN++;
+            } else if (word.equals("mod")) {
+                gType[gN] = T_OP;
+                gText[gN] = word;
+                gN++;
+            } else if (isFunction(word)) {
+                gType[gN] = T_FUNC;
+                gText[gN] = word;
+                gN++;
+            } else {
+                fail("Error: syntax");
+                return;
+            }
+            continue;
+        }
+        // Single-character operators and parentheses
+        if (c == '+' || c == '-' || c == '*' || c == '/' || c == '^' || c == '!' || c == '%' || c == '(' || c == ')') {
+            gType[gN] = T_OP;
+            gText[gN] = String.valueOf(c);
+            gN++;
+            i++;
+            continue;
+        }
+        fail("Error: syntax");
+        return;
+    }
+    gType[gN] = T_END;
+    gText[gN] = "";
+    gNum[gN] = 0.0;
+    gN++;
+}
+// ---------------------------------------------------------------------------
+// Numeric helpers
+// ---------------------------------------------------------------------------
+
+double finish(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) {
+        fail("Error: overflow");
+        return 0.0;
+    }
+    return x;
+}
+
+double doPow(double a, double b) {
+    double r = 0.0;
+    if (a == 0.0) {
+        if (b < 0.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        if (b == 0.0) return 1.0;
+        return 0.0;
+    }
+    if (a < 0.0) {
+        if (b != Math.floor(b)) {
+            fail("Error: domain");
+            return 0.0;
+        }
+    }
+    r = Math.pow(a, b);
+    if (Double.isNaN(r)) {
+        fail("Error: domain");
+        return 0.0;
+    }
+    if (Double.isInfinite(r)) {
+        fail("Error: overflow");
+        return 0.0;
+    }
+    return r;
+}
+
+double factorial(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) {
+        fail("Error: overflow");
+        return 0.0;
+    }
+    if (x < 0.0 || x != Math.floor(x)) {
+        fail("Error: domain");
+        return 0.0;
+    }
+    if (x > 170.0) {
+        fail("Error: overflow");
+        return 0.0;
+    }
+    int n = (int) x;
+    double r = 1.0;
+    int i = 2;
+    while (i <= n) {
+        r = r * i;
+        i++;
+    }
+    return r;
+}
+
+double applyFunc(String name, double x) {
+    double r = 0.0;
+    if (name.equals("sqrt")) {
+        if (x < 0.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = Math.sqrt(x);
+    } else if (name.equals("cbrt")) {
+        r = Math.cbrt(x);
+    } else if (name.equals("abs")) {
+        r = Math.abs(x);
+    } else if (name.equals("ln")) {
+        if (x <= 0.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = Math.log(x);
+    } else if (name.equals("log")) {
+        if (x <= 0.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = Math.log10(x);
+    } else if (name.equals("log2")) {
+        if (x <= 0.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        if (x >= 2.2250738585072014E-308) {
+            int e2 = Math.getExponent(x);
+            double m2 = Math.scalb(x, -e2);
+            if (m2 == 1.0) {
+                r = (double) e2;
+            } else {
+                r = (double) e2 + Math.log(m2) / Math.log(2.0);
+            }
+        } else {
+            r = Math.log(x) / Math.log(2.0);
+        }
+    } else if (name.equals("exp")) {
+        r = Math.exp(x);
+    } else if (name.equals("sin")) {
+        if (gDeg) {
+            r = Math.sin(Math.toRadians(x));
+        } else {
+            r = Math.sin(x);
+        }
+    } else if (name.equals("cos")) {
+        if (gDeg) {
+            r = Math.cos(Math.toRadians(x));
+        } else {
+            r = Math.cos(x);
+        }
+    } else if (name.equals("tan")) {
+        if (gDeg) {
+            r = Math.tan(Math.toRadians(x));
+        } else {
+            r = Math.tan(x);
+        }
+    } else if (name.equals("asin")) {
+        if (x < -1.0 || x > 1.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = Math.asin(x);
+        if (gDeg) r = Math.toDegrees(r);
+    } else if (name.equals("acos")) {
+        if (x < -1.0 || x > 1.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = Math.acos(x);
+        if (gDeg) r = Math.toDegrees(r);
+    } else if (name.equals("atan")) {
+        r = Math.atan(x);
+        if (gDeg) r = Math.toDegrees(r);
+    } else if (name.equals("sinh")) {
+        r = Math.sinh(x);
+    } else if (name.equals("cosh")) {
+        r = Math.cosh(x);
+    } else if (name.equals("tanh")) {
+        r = Math.tanh(x);
+    } else if (name.equals("asinh")) {
+        double ax = Math.abs(x);
+        if (ax > 1.0e150) {
+            r = Math.log(ax) + 0.6931471805599453;
+        } else {
+            r = Math.log(ax + Math.sqrt(ax * ax + 1.0));
+        }
+        if (x < 0.0) r = -r;
+    } else if (name.equals("acosh")) {
+        if (x < 1.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        if (x > 1.0e150) {
+            r = Math.log(x) + 0.6931471805599453;
+        } else {
+            double t = x - 1.0;
+            r = Math.log1p(t + Math.sqrt(t * (x + 1.0)));
+        }
+    } else if (name.equals("atanh")) {
+        if (x <= -1.0 || x >= 1.0) {
+            fail("Error: domain");
+            return 0.0;
+        }
+        r = 0.5 * Math.log1p(2.0 * x / (1.0 - x));
+    } else if (name.equals("floor")) {
+        r = Math.floor(x);
+    } else if (name.equals("ceil")) {
+        r = Math.ceil(x);
+    } else if (name.equals("round")) {
+        // Round half away from zero.
+        if (x >= 4503599627370496.0 || x <= -4503599627370496.0) {
+            r = x;
+        } else if (x >= 0.0) {
+            r = Math.floor(x + 0.5);
+        } else {
+            r = Math.ceil(x - 0.5);
+        }
+    } else {
+        fail("Error: syntax");
+        return 0.0;
+    }
+    if (Double.isNaN(r)) {
+        fail("Error: domain");
+        return 0.0;
+    }
+    if (Double.isInfinite(r)) {
+        fail("Error: overflow");
+        return 0.0;
+    }
+    return r;
+}
+// ---------------------------------------------------------------------------
+// Recursive-descent parser / evaluator
+//   additive       := multiplicative (('+'|'-') multiplicative)*
+//   multiplicative := unary (('*'|'/'|'mod'|implicit) unary)*
+//   unary          := ('+'|'-') unary | power
+//   power          := postfix ('^' unary)?
+//   postfix        := primary ('!'|'%')*
+//   primary        := NUMBER | CONST | FUNC '(' expr ')' | '(' expr ')'
+// ---------------------------------------------------------------------------
+
+double parseExpr() {
+    double v = parseMul();
+    double r = 0.0;
+    String op = "";
+    while (gErr == null) {
+        if (gType[gPos] != T_OP) break;
+        op = gText[gPos];
+        if (op.equals("+")) {
+            gPos++;
+            r = parseMul();
+            if (gErr != null) return 0.0;
+            v = finish(v + r);
+        } else if (op.equals("-")) {
+            gPos++;
+            r = parseMul();
+            if (gErr != null) return 0.0;
+            v = finish(v - r);
+        } else {
+            break;
+        }
+    }
+    return v;
+}
+
+double parseMul() {
+    double v = parseUnary();
+    double r = 0.0;
+    String op = "";
+    while (gErr == null) {
+        int t = gType[gPos];
+        if (t == T_OP) {
+            op = gText[gPos];
+            if (op.equals("*")) {
+                gPos++;
+                r = parseUnary();
+                if (gErr != null) return 0.0;
+                v = finish(v * r);
+                continue;
+            }
+            if (op.equals("/")) {
+                gPos++;
+                r = parseUnary();
+                if (gErr != null) return 0.0;
+                if (r == 0.0) {
+                    fail("Error: division by zero");
+                    return 0.0;
+                }
+                v = finish(v / r);
+                continue;
+            }
+            if (op.equals("mod")) {
+                gPos++;
+                r = parseUnary();
+                if (gErr != null) return 0.0;
+                if (r == 0.0) {
+                    fail("Error: division by zero");
+                    return 0.0;
+                }
+                v = finish(v % r);
+                continue;
+            }
+        }
+        // Implicit multiplication: next token starts a constant, function, or '('.
+        if (t == T_CONST || t == T_FUNC || (t == T_OP && gText[gPos].equals("("))) {
+            r = parseUnary();
+            if (gErr != null) return 0.0;
+            v = finish(v * r);
+            continue;
+        }
+        break;
+    }
+    return v;
+}
+
+double parseUnary() {
+    if (gErr != null) return 0.0;
+    if (gType[gPos] == T_OP) {
+        String op = gText[gPos];
+        if (op.equals("+")) {
+            gPos++;
+            return parseUnary();
+        }
+        if (op.equals("-")) {
+            gPos++;
+            double r = parseUnary();
+            if (gErr != null) return 0.0;
+            return -r;
+        }
+    }
+    return parsePower();
+}
+
+double parsePower() {
+    double base = parsePostfix();
+    if (gErr != null) return 0.0;
+    if (gType[gPos] == T_OP && gText[gPos].equals("^")) {
+        gPos++;
+        double ex = parseUnary();
+        if (gErr != null) return 0.0;
+        return doPow(base, ex);
+    }
+    return base;
+}
+
+double parsePostfix() {
+    double v = parsePrimary();
+    if (gErr != null) return 0.0;
+    while (gErr == null) {
+        if (gType[gPos] == T_OP) {
+            String op = gText[gPos];
+            if (op.equals("!")) {
+                gPos++;
+                v = factorial(v);
+                if (gErr != null) return 0.0;
+                continue;
+            }
+            if (op.equals("%")) {
+                gPos++;
+                v = v / 100.0;
+                continue;
+            }
+        }
+        break;
+    }
+    return v;
+}
+
+double parsePrimary() {
+    if (gErr != null) return 0.0;
+    int t = gType[gPos];
+    double v = 0.0;
+    double arg = 0.0;
+    String name = "";
+    if (t == T_NUM) {
+        v = gNum[gPos];
+        gPos++;
+        if (Double.isNaN(v) || Double.isInfinite(v)) {
+            fail("Error: overflow");
+            return 0.0;
+        }
+        return v;
+    }
+    if (t == T_CONST) {
+        name = gText[gPos];
+        gPos++;
+        if (name.equals("pi")) return Math.PI;
+        if (name.equals("e")) return Math.E;
+        if (name.equals("tau")) return 2.0 * Math.PI;
+        if (name.equals("phi")) return (1.0 + Math.sqrt(5.0)) / 2.0;
+        if (name.equals("ans")) return gAns;
+        fail("Error: syntax");
+        return 0.0;
+    }
+    if (t == T_FUNC) {
+        name = gText[gPos];
+        gPos++;
+        if (!(gType[gPos] == T_OP && gText[gPos].equals("("))) {
+            fail("Error: syntax");
+            return 0.0;
+        }
+        gPos++;
+        arg = parseExpr();
+        if (gErr != null) return 0.0;
+        if (!(gType[gPos] == T_OP && gText[gPos].equals(")"))) {
+            fail("Error: syntax");
+            return 0.0;
+        }
+        gPos++;
+        return applyFunc(name, arg);
+    }
+    if (t == T_OP && gText[gPos].equals("(")) {
+        gPos++;
+        v = parseExpr();
+        if (gErr != null) return 0.0;
+        if (!(gType[gPos] == T_OP && gText[gPos].equals(")"))) {
+            fail("Error: syntax");
+            return 0.0;
+        }
+        gPos++;
+        return v;
+    }
+    fail("Error: syntax");
+    return 0.0;
+}
+// ---------------------------------------------------------------------------
+// Formatting and evaluation
+// ---------------------------------------------------------------------------
+
+String formatResult(double v) {
+    if (v == 0.0) return "0";
+    String s = Double.toString(v);
+    BigDecimal bd = new BigDecimal(s);
+    bd = bd.stripTrailingZeros();
+    return bd.toPlainString();
+}
+
+String evaluate(String expr) {
+    gErr = null;
+    tokenize(expr);
+    if (gErr != null) return gErr;
+    double v = parseExpr();
+    if (gErr != null) return gErr;
+    if (gType[gPos] != T_END) return "Error: syntax";
+    if (Double.isNaN(v) || Double.isInfinite(v)) return "Error: overflow";
+    gAns = v;
+    return formatResult(v);
+}
+
+// Strict decimal number for --ans / #ans (optional sign, decimal literal).
+double parseNumberStrict(String raw) {
+    gErr = null;
+    String s = raw.trim();
+    int len = s.length();
+    if (len == 0) {
+        gErr = "Error: syntax";
+        return 0.0;
+    }
+    int i = 0;
+    char c0 = s.charAt(0);
+    if (c0 == '+' || c0 == '-') i++;
+    int digitCount = 0;
+    while (i < len && isDigit(s.charAt(i))) {
+        i++;
+        digitCount++;
+    }
+    if (i < len && s.charAt(i) == '.') {
+        i++;
+        while (i < len && isDigit(s.charAt(i))) {
+            i++;
+            digitCount++;
+        }
+    }
+    if (digitCount == 0) {
+        gErr = "Error: syntax";
+        return 0.0;
+    }
+    if (i < len && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+        int j = i + 1;
+        if (j < len && (s.charAt(j) == '+' || s.charAt(j) == '-')) j++;
+        if (j < len && isDigit(s.charAt(j))) {
+            j++;
+            while (j < len && isDigit(s.charAt(j))) j++;
+            i = j;
+        } else {
+            gErr = "Error: syntax";
+            return 0.0;
+        }
+    }
+    if (i != len) {
+        gErr = "Error: syntax";
+        return 0.0;
+    }
+    double v = 0.0;
+    try {
+        v = Double.parseDouble(s);
+    } catch (Exception ex) {
+        gErr = "Error: syntax";
+        return 0.0;
+    }
+    if (Double.isNaN(v) || Double.isInfinite(v)) {
+        gErr = "Error: overflow";
+        return 0.0;
+    }
+    return v;
+}
+
+// ---------------------------------------------------------------------------
+// Directives (#deg, #rad, #ans <number>) -- silent on success.
+// Returns null on success, or an error string.
+// ---------------------------------------------------------------------------
+
+String handleDirective(String t) {
+    int len = t.length();
+    int i = 1;
+    while (i < len && isLetter(t.charAt(i))) i++;
+    String word = t.substring(1, i);
+    String rest = t.substring(i).trim();
+    if (word.equals("deg")) {
+        if (rest.length() != 0) return "Error: syntax";
+        gDeg = true;
+        return null;
+    }
+    if (word.equals("rad")) {
+        if (rest.length() != 0) return "Error: syntax";
+        gDeg = false;
+        return null;
+    }
+    if (word.equals("ans")) {
+        if (rest.length() == 0) return "Error: syntax";
+        gErr = null;
+        double v = parseNumberStrict(rest);
+        if (gErr != null) return gErr;
+        gAns = v;
+        return null;
+    }
+    return "Error: syntax";
+}
+
+// ---------------------------------------------------------------------------
+// CLI modes
+// ---------------------------------------------------------------------------
+
+void cliError(String msg) {
+    System.err.println(msg);
+    System.err.flush();
+    System.exit(1);
+}
+
+void runStdin() {
+    BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
+    String line = null;
+    while (true) {
+        try {
+            line = br.readLine();
+        } catch (Exception ex) {
+            line = null;
+        }
+        if (line == null) break;
+        String trimmed = line.trim();
+        if (trimmed.length() == 0) break;
+        if (trimmed.charAt(0) == '#') {
+            String dres = handleDirective(trimmed);
+            if (dres != null) System.out.println(dres);
+        } else {
+            String res = evaluate(line);
+            System.out.println(res);
+        }
+    }
+    System.out.flush();
+    System.exit(0);
+}
+
+void runCli(String[] args) {
+    gDeg = false;
+    gAns = 0.0;
+    boolean haveExpr = false;
+    String expr = null;
+    int i = 0;
+    while (i < args.length) {
+        String a = String.valueOf(args[i]);
+        if (a.equals("--deg")) {
+            gDeg = true;
+            i++;
+            continue;
+        }
+        if (a.equals("--ans")) {
+            if (i + 1 >= args.length) cliError("Error: syntax");
+            gErr = null;
+            double val = parseNumberStrict(String.valueOf(args[i + 1]));
+            if (gErr != null) cliError(gErr);
+            gAns = val;
+            i += 2;
+            continue;
+        }
+        if (haveExpr) cliError("Error: syntax");
+        expr = a;
+        haveExpr = true;
+        i++;
+    }
+    if (haveExpr) {
+        String res = evaluate(expr);
+        if (res.startsWith("Error:")) cliError(res);
+        System.out.println(res);
+        System.out.flush();
+        System.exit(0);
+    } else {
+        runStdin();
+    }
+}
+
+String[] getArgs() {
+    Object a = null;
+    try {
+        a = bsh.args;
+    } catch (Exception ex) {
+        a = null;
+    }
+    if (a != null && !a.getClass().isArray()) a = null;
+    if (a == null) {
+        try {
+            a = args;
+        } catch (Exception ex2) {
+            a = null;
+        }
+        if (a != null && !a.getClass().isArray()) a = null;
+    }
+    if (a == null) return new String[0];
+    int n = java.lang.reflect.Array.getLength(a);
+    String[] res = new String[n];
+    int i = 0;
+    while (i < n) {
+        res[i] = String.valueOf(java.lang.reflect.Array.get(a, i));
+        i++;
+    }
+    return res;
+}
+
+runCli(getArgs());

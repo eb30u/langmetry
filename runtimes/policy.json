@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Runtime isolation policy for Polycalc correctness and benchmark subprocesses. Values are the defaults intended for the Python engines (tests/engine.py, benchmarks/runner/bench.py).",
+  "timeouts": {
+    "build_seconds": 120,
+    "test_seconds": 20,
+    "benchmark_seconds": 20
+  },
+  "max_output_bytes": 1048576,
+  "env_allowlist": [
+    "SystemRoot",
+    "PATH",
+    "PATHEXT",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ELM_HOME",
+    "JAVA_HOME",
+    "GOCACHE",
+    "GOPATH",
+    "GOROOT",
+    "XDG_CACHE_HOME",
+    "R_HOME",
+    "TEMP",
+    "TMP",
+    "HOME",
+    "USERPROFILE",
+    "LANG",
+    "LC_ALL",
+    "DOTNET_CLI_TELEMETRY_OPTOUT",
+    "DOTNET_NOLOGO"
+  ],
+  "env_denylist": [
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "*KEY*",
+    "*SECRET*",
+    "*TOKEN*",
+    "*PASSWORD*",
+    "AWS_*",
+    "AZURE_*"
+  ],
+  "network_access": false,
+  "working_dir": {
+    "mode": "language_dir",
+    "description": "Subprocesses run with the implementation directory as cwd. Engines may use a controlled temporary directory for isolation where required."
+  },
+  "memory_limit_mb": null,
+  "notes": [
+    "network_access=false is policy intent only: the engines do not install OS-level network isolation on Windows.",
+    "memory_limit_mb=null means memory is monitored/sampled via psutil, not hard-capped. Set a positive value only where the engine and platform can enforce it.",
+    "Denylist patterns win over the allowlist. Variable name matching is case-insensitive on Windows and should be treated as case-insensitive everywhere.",
+    "Timeouts are per subprocess; a timed-out process is killed and reported as timed_out.",
+    "Run untrusted code inside a container/VM with network disabled; see runtimes/README.md and docs/SECURITY.md."
+  ]
+}

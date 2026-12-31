@@ -1,0 +1,18 @@
+[
+  { "id": "add-1", "expr": "2 + 3", "expected": 5 },
+  { "id": "sub-1", "expr": "10 - 4", "expected": 6 },
+  { "id": "mul-1", "expr": "6 * 7", "expected": 42 },
+  { "id": "div-1", "expr": "7 / 2", "expected": 3.5 },
+  { "id": "div-neg", "expr": "-7 / 2", "expected": -3.5 },
+  { "id": "leading-dot", "expr": ".5 + .25", "expected": 0.75 },
+  { "id": "sci-1", "expr": "1.5e2 + 50", "expected": 200 },
+  { "id": "sci-neg", "expr": "1e-3 * 1000", "expected": 1 },
+  { "id": "sci-vs-const-plus", "expr": "2e+3", "expected": 2000 },
+  { "id": "sci-vs-const-minus", "expr": "2e-3", "expected": 0.002 },
+  { "id": "mod-1", "expr": "7 mod 3", "expected": 1 },
+  { "id": "mod-neg", "expr": "-7 mod 3", "expected": -1 },
+  { "id": "mod-float", "expr": "5.5 mod 2", "expected": 1.5 },
+  { "id": "float-tol", "expr": "0.1 + 0.2", "expected": 0.3 },
+  { "id": "zero", "expr": "100 - 100", "expected": 0 },
+  { "id": "plain-float", "expr": "3.0", "expected": 3 }
+]

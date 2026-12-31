@@ -1,0 +1,1707 @@
+; Independent scientific calculator in Arturo
+; No eval, no delegated parsing, no external calculator.
+
+PI: 3.141592653589793
+EULER: 2.718281828459045
+TAU: 6.283185307179586
+PHI: 1.618033988749895
+MAXF: 1.7976931348623157e308
+LN2: 0.6931471805599453
+LN2_HI: 0.6931471803691238
+LN2_LO: 1.9082149292705877e-10
+LN10: 2.302585092994046
+EXP_MAX: 709.782712893384
+ZEROS: "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+
+mk2: function [a b][
+    return @[a b]
+]
+
+mk3: function [a b c][
+    return @[a b c]
+]
+
+mk4: function [a b c d][
+    return @[a b c d]
+]
+
+dropN: function [s n][
+    i: 0
+    while [i < n][
+        s: drop s
+        i: i + 1
+    ]
+    return s
+]
+
+absF: function [x][
+    if x < 0.0 [ return (neg x) ]
+    return x
+]
+
+finiteF: function [x][
+    if x > MAXF [ return false ]
+    if x < (neg MAXF) [ return false ]
+    if x = x [ return true ]
+    return false
+]
+
+leF: function [a b][
+    if a > b [ return false ]
+    return true
+]
+
+geF: function [a b][
+    if a < b [ return false ]
+    return true
+]
+
+myFloor: function [x][
+    if geF x 4503599627370496.0 [ return x ]
+    if leF x (neg 4503599627370496.0) [ return x ]
+    return 0.0 + (floor x)
+]
+
+myCeil: function [x][
+    return (neg (myFloor (neg x)))
+]
+
+myRound: function [x][
+    if geF x 4503599627370496.0 [ return x ]
+    if leF x (neg 4503599627370496.0) [ return x ]
+    if x < 0.0 [
+        ax: (neg x)
+        b: myFloor ax
+        f: ax - b
+        if f < 0.5 [ return (neg b) ]
+        return (neg (b + 1.0))
+    ]
+    b: myFloor x
+    f: x - b
+    if f < 0.5 [ return b ]
+    return b + 1.0
+]
+
+myLn: function [x][
+    k: 0
+    while [x >= 2.0][
+        x: x / 2.0
+        k: k + 1
+    ]
+    while [x < 0.5][
+        x: x * 2.0
+        k: k - 1
+    ]
+    z: (x - 1.0) / (x + 1.0)
+    z2: z * z
+    term: z
+    sum: z
+    n: 3
+    while [n < 61][
+        term: term * z2
+        sum: sum + (term / n)
+        n: n + 2
+    ]
+    return (2.0 * sum) + (k * LN2)
+]
+
+myExp: function [x][
+    kf: myRound (x / LN2)
+    k: to :integer kf
+    r: (x - (kf * LN2_HI)) - (kf * LN2_LO)
+    term: 1.0
+    sum: 1.0
+    n: 1
+    while [n < 21][
+        term: (term * r) / n
+        sum: sum + term
+        n: n + 1
+    ]
+    if k > 0 [
+        j: 0
+        while [j < k][
+            sum: sum * 2.0
+            j: j + 1
+        ]
+    ]
+    if k < 0 [
+        j: 0
+        target: (neg k)
+        while [j < target][
+            sum: sum / 2.0
+            j: j + 1
+        ]
+    ]
+    return sum
+]
+
+myCbrt: function [x][
+    if x = 0.0 [ return 0.0 ]
+    negv: false
+    ax: x
+    if x < 0.0 [
+        negv: true
+        ax: neg x
+    ]
+    y: myExp ((myLn ax) / 3.0)
+    y: ((2.0 * y) + (ax / (y * y))) / 3.0
+    if negv [ y: neg y ]
+    return y
+]
+
+pow10: function [n][
+    r: 1.0
+    b: 10.0
+    k: n
+    while [k > 0][
+        half: to :integer (myFloor (k * 0.5))
+        if (k - (2 * half)) = 1 [ r: r * b ]
+        k: half
+        if k > 0 [ b: b * b ]
+    ]
+    return r
+]
+
+fmtNum: function [x][
+    if x = 0.0 [ return "0" ]
+    sign: ""
+    if x < 0.0 [
+        sign: "-"
+        x: (neg x)
+    ]
+    lx: myLn x
+    e: to :integer (myFloor (lx / LN10))
+    case e >= 0 [
+ true [
+        sc: pow10 e
+        m: x / sc
+    ]
+ false [
+        case e < (neg 308) [
+ true [
+            m: x * (pow10 308)
+            m: m * (pow10 ((neg e) - 308))
+        ]
+ false [
+            sc: pow10 (neg e)
+            m: x * sc
+        ]
+]
+    ]
+]
+    while [m >= 10.0][
+        m: m / 10.0
+        e: e + 1
+    ]
+    while [m < 1.0][
+        m: m * 10.0
+        e: e - 1
+    ]
+    scaled: m * 100000000000000.0
+    nr: myRound scaled
+    if geF nr 1000000000000000.0 [
+        nr: nr / 10.0
+        e: e + 1
+    ]
+    digits: to :string (to :integer nr)
+    if e >= 14 [
+        tail: take ZEROS (e - 14)
+        ip: join (mk2 digits tail)
+        return (join (mk3 sign ip ".00000000000000"))
+    ]
+    if e >= 0 [
+        ip: take digits (e + 1)
+        fp: dropN digits (e + 1)
+        return (join (mk4 sign ip "." fp))
+    ]
+    zp: take ZEROS ((neg e) - 1)
+    return (join (mk4 sign "0." zp digits))
+]
+
+addCheck: function [a b][
+    case a > 0.0 [
+ true [
+        if b > 0.0 [
+            if a > (MAXF - b) [ return (mk2 "overflow" 0.0) ]
+        ]
+    ]
+ false [
+        if a < 0.0 [
+            if b < 0.0 [
+                if (neg a) > (MAXF - (neg b)) [ return (mk2 "overflow" 0.0) ]
+            ]
+        ]
+    ]
+]
+    r: a + b
+    if finiteF r [ return (mk2 "" r) ]
+    return (mk2 "overflow" 0.0)
+]
+
+subCheck: function [a b][
+    return (addCheck a (neg b))
+]
+
+mulCheck: function [a b][
+    if a = 0.0 [ return (mk2 "" 0.0) ]
+    if b = 0.0 [ return (mk2 "" 0.0) ]
+    aa: absF a
+    bb: absF b
+    if bb > 1.0 [
+        if aa > (MAXF / bb) [ return (mk2 "overflow" 0.0) ]
+    ]
+    r: a * b
+    if finiteF r [ return (mk2 "" r) ]
+    return (mk2 "overflow" 0.0)
+]
+
+divCheck: function [a b][
+    if b = 0.0 [ return (mk2 "division by zero" 0.0) ]
+    aa: absF a
+    bb: absF b
+    if bb < 1.0 [
+        if aa > (MAXF * bb) [ return (mk2 "overflow" 0.0) ]
+    ]
+    r: a / b
+    if finiteF r [ return (mk2 "" r) ]
+    return (mk2 "overflow" 0.0)
+]
+
+modCheck: function [a b][
+    if b = 0.0 [ return (mk2 "division by zero" 0.0) ]
+    x: absF a
+    y: absF b
+    if x < y [
+        if a < 0.0 [ return (mk2 "" (neg x)) ]
+        return (mk2 "" x)
+    ]
+    t: y
+    doubling: true
+    while [doubling][
+        case leF t (x / 2.0) [
+ true [
+            t: t * 2.0
+        ]
+ false [
+            doubling: false
+        ]
+]
+    ]
+    subtracting: true
+    while [subtracting][
+        case geF t y [
+ true [
+            if geF x t [
+                x: x - t
+            ]
+            t: t / 2.0
+        ]
+ false [
+            subtracting: false
+        ]
+]
+    ]
+    if a < 0.0 [
+        if x > 0.0 [ return (mk2 "" (neg x)) ]
+    ]
+    return (mk2 "" x)
+]
+
+factCheck: function [x][
+    if x < 0.0 [ return (mk2 "domain" 0.0) ]
+    if (myFloor x) = x [
+        if x > 170.0 [ return (mk2 "overflow" 0.0) ]
+        n: to :integer x
+        r: 1.0
+        i: 2
+        while [i < (n + 1)][
+            r: r * i
+            i: i + 1
+        ]
+        return (mk2 "" r)
+    ]
+    return (mk2 "domain" 0.0)
+]
+
+powPos: function [base exp][
+    if exp < 0.0 [
+        ir: divCheck 1.0 base
+        if ir\0 = "" [
+            return (powPos (ir\1) (neg exp))
+        ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if base = 1.0 [ return (mk2 "" 1.0) ]
+    if (myFloor exp) = exp [
+        if leF exp 9007199254740992.0 [
+            n: to :integer exp
+            res: 1.0
+            b: base
+            k: n
+            over: false
+            while [k > 0][
+                case over [
+ true [
+                    k: 0
+                ]
+ false [
+                    half: to :integer (myFloor (k * 0.5))
+                    if (k - (2 * half)) = 1 [
+                        mr: mulCheck res b
+                        case mr\0 = "" [
+ true [
+                            res: mr\1
+                        ]
+ false [
+                            over: true
+                        ]
+]
+                    ]
+                    k: half
+                    if k > 0 [
+                        case over [
+ true [
+                            k: k
+                        ]
+ false [
+                            sq: mulCheck b b
+                            case sq\0 = "" [
+ true [
+                                b: sq\1
+                            ]
+ false [
+                                over: true
+                            ]
+]
+                        ]
+]
+                    ]
+                ]
+]
+            ]
+            if over [ return (mk2 "overflow" 0.0) ]
+            return (mk2 "" res)
+        ]
+    ]
+    lnb: myLn base
+    mr: mulCheck exp lnb
+    if mr\0 = "" [
+        y: mr\1
+        if y > EXP_MAX [ return (mk2 "overflow" 0.0) ]
+        if y < (neg 745.2) [ return (mk2 "" 0.0) ]
+        r: myExp y
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if exp > 0.0 [
+        if base > 1.0 [ return (mk2 "overflow" 0.0) ]
+        return (mk2 "" 0.0)
+    ]
+    if base < 1.0 [ return (mk2 "overflow" 0.0) ]
+    return (mk2 "" 0.0)
+]
+
+powCheck: function [base exp][
+    if exp = 0.0 [ return (mk2 "" 1.0) ]
+    if base = 0.0 [
+        if exp < 0.0 [ return (mk2 "domain" 0.0) ]
+        return (mk2 "" 0.0)
+    ]
+    if base < 0.0 [
+        if (myFloor exp) = exp [
+            odd: false
+            if (absF exp) < 9007199254740992.0 [
+                rem: exp - 2.0 * (myFloor (exp / 2.0))
+                if rem = 1.0 [ odd: true ]
+            ]
+            mr: powPos (neg base) exp
+            if mr\0 = "" [
+                if odd [ return (mk2 "" (neg (mr\1))) ]
+                return mr
+            ]
+            return mr
+        ]
+        return (mk2 "domain" 0.0)
+    ]
+    return (powPos base exp)
+]
+
+isWSn: function [n][
+    if n = 32 [ return true ]
+    if n = 9 [ return true ]
+    if n = 10 [ return true ]
+    if n = 11 [ return true ]
+    if n = 12 [ return true ]
+    if n = 13 [ return true ]
+    return false
+]
+
+isDigN: function [n][
+    if n > 47 [
+        if n < 58 [ return true ]
+    ]
+    return false
+]
+
+isAlphN: function [n][
+    if n > 64 [
+        if n < 91 [ return true ]
+    ]
+    if n > 96 [
+        if n < 123 [ return true ]
+    ]
+    return false
+]
+
+isAlnumN: function [n][
+    if isAlphN n [ return true ]
+    if isDigN n [ return true ]
+    return false
+]
+
+isConst: function [w][
+    if w = "pi" [ return true ]
+    if w = "e" [ return true ]
+    if w = "tau" [ return true ]
+    if w = "phi" [ return true ]
+    if w = "ans" [ return true ]
+    return false
+]
+
+isFunc: function [w][
+    if w = "sqrt" [ return true ]
+    if w = "cbrt" [ return true ]
+    if w = "abs" [ return true ]
+    if w = "ln" [ return true ]
+    if w = "log" [ return true ]
+    if w = "log2" [ return true ]
+    if w = "exp" [ return true ]
+    if w = "sin" [ return true ]
+    if w = "cos" [ return true ]
+    if w = "tan" [ return true ]
+    if w = "asin" [ return true ]
+    if w = "acos" [ return true ]
+    if w = "atan" [ return true ]
+    if w = "sinh" [ return true ]
+    if w = "cosh" [ return true ]
+    if w = "tanh" [ return true ]
+    if w = "asinh" [ return true ]
+    if w = "acosh" [ return true ]
+    if w = "atanh" [ return true ]
+    if w = "floor" [ return true ]
+    if w = "ceil" [ return true ]
+    if w = "round" [ return true ]
+    return false
+]
+
+opFor: function [n][
+    if n = 43 [ return "+" ]
+    if n = 45 [ return "-" ]
+    if n = 42 [ return "*" ]
+    if n = 47 [ return "/" ]
+    if n = 94 [ return "^" ]
+    if n = 33 [ return "!" ]
+    if n = 37 [ return "%" ]
+    return ""
+]
+
+scanNumber: function [cs][
+    val: 0.0
+    sig: 0
+    decExp: 0
+    seenDot: false
+    totalDigits: 0
+    scanning: true
+    while [scanning][
+        case (size cs) = 0 [
+ true [
+            scanning: false
+        ]
+ false [
+            c: first cs
+            n: to :integer c
+            case isDigN n [
+ true [
+                d: n - 48
+                cs: drop cs
+                totalDigits: totalDigits + 1
+                case seenDot [
+ true [
+                    if sig < 17 [
+                        case sig = 0 [
+ true [
+                            case d = 0 [
+ true [
+                                decExp: decExp - 1
+                            ]
+ false [
+                                val: d + 0.0
+                                sig: 1
+                                decExp: decExp - 1
+                            ]
+]
+                        ]
+ false [
+                            val: (val * 10.0) + d
+                            sig: sig + 1
+                            decExp: decExp - 1
+                        ]
+]
+                    ]
+                ]
+ false [
+                    case sig = 0 [
+ true [
+                        if d > 0 [
+                            val: d + 0.0
+                            sig: 1
+                        ]
+                    ]
+ false [
+                        case sig < 17 [
+ true [
+                            val: (val * 10.0) + d
+                            sig: sig + 1
+                        ]
+ false [
+                            decExp: decExp + 1
+                        ]
+]
+                    ]
+]
+                ]
+]
+            ]
+ false [
+                case seenDot [
+ true [
+                    scanning: false
+                ]
+ false [
+                    case n = 46 [
+ true [
+                        seenDot: true
+                        cs: drop cs
+                    ]
+ false [
+                        scanning: false
+                    ]
+]
+                ]
+]
+            ]
+]
+        ]
+]
+    ]
+    tryExp: false
+    if (size cs) > 0 [
+        n0: to :integer (first cs)
+        if n0 = 101 [ tryExp: true ]
+        if n0 = 69 [ tryExp: true ]
+    ]
+    if tryExp [
+        r1: drop cs
+        expSign: 1
+        afterSign: r1
+        if (size r1) > 0 [
+            n1: to :integer (first r1)
+            case n1 = 43 [
+ true [
+                afterSign: drop r1
+            ]
+ false [
+                if n1 = 45 [
+                    expSign: (neg 1)
+                    afterSign: drop r1
+                ]
+            ]
+]
+        ]
+        hasExpDigit: false
+        if (size afterSign) > 0 [
+            if isDigN (to :integer (first afterSign)) [ hasExpDigit: true ]
+        ]
+        if hasExpDigit [
+            cs: afterSign
+            expo: 0
+            expScan: true
+            while [expScan][
+                case (size cs) = 0 [
+ true [
+                    expScan: false
+                ]
+ false [
+                    n2: to :integer (first cs)
+                    case isDigN n2 [
+ true [
+                        d2: n2 - 48
+                        cs: drop cs
+                        if expo < 10000 [
+                            expo: (expo * 10) + d2
+                            if expo > 10000 [ expo: 10000 ]
+                        ]
+                    ]
+ false [
+                        expScan: false
+                    ]
+]
+                ]
+]
+            ]
+            decExp: decExp + expSign * expo
+        ]
+    ]
+    if sig = 0 [ return (mk4 cs "num" 0.0 "") ]
+    if decExp > 400 [ return (mk4 cs "num" 0.0 "overflow") ]
+    if decExp < (neg 400) [ return (mk4 cs "num" 0.0 "") ]
+    case decExp > 0 [
+ true [
+        si: 0
+        while [si < decExp][
+            if val > (MAXF / 10.0) [ return (mk4 cs "num" 0.0 "overflow") ]
+            val: val * 10.0
+            si: si + 1
+        ]
+    ]
+ false [
+        if decExp < 0 [
+            si: 0
+            target: (neg decExp)
+            while [si < target][
+                val: val / 10.0
+                si: si + 1
+            ]
+        ]
+    ]
+]
+    return (mk4 cs "num" val "")
+]
+
+scanIdent: function [cs][
+    w: ""
+    scanning: true
+    while [scanning][
+        case (size cs) = 0 [
+ true [
+            scanning: false
+        ]
+ false [
+            c: first cs
+            n: to :integer c
+            case isAlnumN n [
+ true [
+                w: join (mk2 w (to :string c))
+                cs: drop cs
+            ]
+ false [
+                scanning: false
+            ]
+]
+        ]
+]
+    ]
+    if w = "mod" [ return (mk4 cs "op" "mod" "") ]
+    if isConst w [ return (mk4 cs "const" w "") ]
+    if isFunc w [ return (mk4 cs "func" w "") ]
+    return (mk4 cs "" "" "syntax")
+]
+
+tokenize: function [s][
+    cs: s
+    tt: []
+    tv: []
+    while [(size cs) > 0][
+        c: first cs
+        n: to :integer c
+        case isWSn n [
+ true [
+            cs: drop cs
+        ]
+ false [
+            case isDigN n [
+ true [
+                r: scanNumber cs
+                cs: r\0
+                case r\3 = "" [
+ true [
+                    tt: append tt r\1
+                    tv: append tv r\2
+                ]
+ false [
+                    return (mk3 tt tv r\3)
+                ]
+]
+            ]
+ false [
+                case n = 46 [
+ true [
+                    rest: drop cs
+                    ok: false
+                    if (size rest) > 0 [
+                        if isDigN (to :integer (first rest)) [ ok: true ]
+                    ]
+                    case ok [
+ true [
+                        r: scanNumber cs
+                        cs: r\0
+                        case r\3 = "" [
+ true [
+                            tt: append tt r\1
+                            tv: append tv r\2
+                        ]
+ false [
+                            return (mk3 tt tv r\3)
+                        ]
+]
+                    ]
+ false [
+                        return (mk3 tt tv "syntax")
+                    ]
+]
+                ]
+ false [
+                    case isAlphN n [
+ true [
+                        r: scanIdent cs
+                        cs: r\0
+                        case r\3 = "" [
+ true [
+                            tt: append tt r\1
+                            tv: append tv r\2
+                        ]
+ false [
+                            return (mk3 tt tv r\3)
+                        ]
+]
+                    ]
+ false [
+                        cs: drop cs
+                        case n = 40 [
+ true [
+                            tt: append tt "lp"
+                            tv: append tv ""
+                        ]
+ false [
+                            case n = 41 [
+ true [
+                                tt: append tt "rp"
+                                tv: append tv ""
+                            ]
+ false [
+                                op: opFor n
+                                if op = "" [
+                                    return (mk3 tt tv "syntax")
+                                ]
+                                tt: append tt "op"
+                                tv: append tv op
+                            ]
+]
+                        ]
+]
+                    ]
+]
+                ]
+]
+            ]
+]
+        ]
+]
+    ]
+    tt: append tt "eof"
+    tv: append tv ""
+    return (mk3 tt tv "")
+]
+
+constVal: function [name ans][
+    if name = "pi" [ return PI ]
+    if name = "e" [ return EULER ]
+    if name = "tau" [ return TAU ]
+    if name = "phi" [ return PHI ]
+    return ans
+]
+
+applyFunc: function [name x deg][
+    if name = "sqrt" [
+        if x < 0.0 [ return (mk2 "domain" 0.0) ]
+        return (mk2 "" (sqrt x))
+    ]
+    if name = "cbrt" [
+        return (mk2 "" (myCbrt x))
+    ]
+    if name = "abs" [
+        return (mk2 "" (absF x))
+    ]
+    if name = "ln" [
+        if leF x 0.0 [ return (mk2 "domain" 0.0) ]
+        return (mk2 "" (myLn x))
+    ]
+    if name = "log" [
+        if leF x 0.0 [ return (mk2 "domain" 0.0) ]
+        return (mk2 "" ((myLn x) / LN10))
+    ]
+    if name = "log2" [
+        if leF x 0.0 [ return (mk2 "domain" 0.0) ]
+        return (mk2 "" ((myLn x) / LN2))
+    ]
+    if name = "exp" [
+        if x > EXP_MAX [ return (mk2 "overflow" 0.0) ]
+        if x < (neg 745.2) [ return (mk2 "" 0.0) ]
+        r: myExp x
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "sin" [
+        a: x
+        if deg [ a: (x * PI) / 180.0 ]
+        r: sin a
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "cos" [
+        a: x
+        if deg [ a: (x * PI) / 180.0 ]
+        r: cos a
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "tan" [
+        a: x
+        if deg [ a: (x * PI) / 180.0 ]
+        r: tan a
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "asin" [
+        if x > 1.0 [ return (mk2 "domain" 0.0) ]
+        if x < (neg 1.0) [ return (mk2 "domain" 0.0) ]
+        r: asin x
+        if deg [ r: (r * 180.0) / PI ]
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "acos" [
+        if x > 1.0 [ return (mk2 "domain" 0.0) ]
+        if x < (neg 1.0) [ return (mk2 "domain" 0.0) ]
+        r: acos x
+        if deg [ r: (r * 180.0) / PI ]
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "atan" [
+        r: atan x
+        if deg [ r: (r * 180.0) / PI ]
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "sinh" [
+        ax: absF x
+        if ax > 710.4758600739439 [ return (mk2 "overflow" 0.0) ]
+        r: 0.0
+        case ax > 20.0 [
+ true [
+            t: myExp (ax - LN2)
+            corr: myExp ((neg 2.0) * ax)
+            r: t * (1.0 - corr)
+        ]
+ false [
+            r: ((myExp ax) - (myExp (neg ax))) / 2.0
+        ]
+]
+        if x < 0.0 [ r: (neg r) ]
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "cosh" [
+        ax: absF x
+        if ax > 710.4758600739439 [ return (mk2 "overflow" 0.0) ]
+        r: 0.0
+        case ax > 20.0 [
+ true [
+            t: myExp (ax - LN2)
+            corr: myExp ((neg 2.0) * ax)
+            r: t * (1.0 + corr)
+        ]
+ false [
+            r: ((myExp ax) + (myExp (neg ax))) / 2.0
+        ]
+]
+        if finiteF r [ return (mk2 "" r) ]
+        return (mk2 "overflow" 0.0)
+    ]
+    if name = "tanh" [
+        ax: absF x
+        if ax > 20.0 [
+            if x < 0.0 [ return (mk2 "" (neg 1.0)) ]
+            return (mk2 "" 1.0)
+        ]
+        e2: myExp (2.0 * ax)
+        r: (e2 - 1.0) / (e2 + 1.0)
+        if x < 0.0 [ r: (neg r) ]
+        return (mk2 "" r)
+    ]
+    if name = "asinh" [
+        ax: absF x
+        r: 0.0
+        case ax > 1e150 [
+ true [
+            r: LN2 + (myLn ax)
+        ]
+ false [
+            r: myLn (ax + sqrt ((ax * ax) + 1.0))
+        ]
+]
+        if x < 0.0 [ r: (neg r) ]
+        return (mk2 "" r)
+    ]
+    if name = "acosh" [
+        if x < 1.0 [ return (mk2 "domain" 0.0) ]
+        r: 0.0
+        case x > 1e150 [
+ true [
+            r: LN2 + (myLn x)
+        ]
+ false [
+            r: myLn (x + sqrt ((x * x) - 1.0))
+        ]
+]
+        return (mk2 "" r)
+    ]
+    if name = "atanh" [
+        if geF (absF x) 1.0 [ return (mk2 "domain" 0.0) ]
+        r: 0.5 * (myLn ((1.0 + x) / (1.0 - x)))
+        return (mk2 "" r)
+    ]
+    if name = "floor" [
+        return (mk2 "" (myFloor x))
+    ]
+    if name = "ceil" [
+        return (mk2 "" (myCeil x))
+    ]
+    if name = "round" [
+        return (mk2 "" (myRound x))
+    ]
+    return (mk2 "syntax" 0.0)
+]
+
+pPrimary: function [tt tv ans deg][
+    t: first tt
+    v: first tv
+    if t = "num" [
+        return (mk4 (drop tt) (drop tv) "" v)
+    ]
+    if t = "const" [
+        return (mk4 (drop tt) (drop tv) "" (constVal v ans))
+    ]
+    if t = "func" [
+        tt1: drop tt
+        tv1: drop tv
+        if (size tt1) > 0 [
+            if (first tt1) = "lp" [
+                tt2: drop tt1
+                tv2: drop tv1
+                r: pExpr tt2 tv2 ans deg
+                if r\2 = "" [
+                    tt3: r\0
+                    tv3: r\1
+                    if (size tt3) > 0 [
+                        if (first tt3) = "rp" [
+                            fr: applyFunc v (r\3) deg
+                            if fr\0 = "" [
+                                return (mk4 (drop tt3) (drop tv3) "" (fr\1))
+                            ]
+                            return (mk4 (drop tt3) (drop tv3) (fr\0) 0.0)
+                        ]
+                    ]
+                    return (mk4 tt3 tv3 "syntax" 0.0)
+                ]
+                return r
+            ]
+        ]
+        return (mk4 tt1 tv1 "syntax" 0.0)
+    ]
+    if t = "lp" [
+        tt1: drop tt
+        tv1: drop tv
+        r: pExpr tt1 tv1 ans deg
+        if r\2 = "" [
+            if (size (r\0)) > 0 [
+                if (first (r\0)) = "rp" [
+                    return (mk4 (drop (r\0)) (drop (r\1)) "" (r\3))
+                ]
+            ]
+            return (mk4 (r\0) (r\1) "syntax" 0.0)
+        ]
+        return r
+    ]
+    return (mk4 tt tv "syntax" 0.0)
+]
+
+pPost: function [tt tv ans deg][
+    r: pPrimary tt tv ans deg
+    if r\2 = "" [
+        tt1: r\0
+        tv1: r\1
+        val: r\3
+        cont: true
+        err: ""
+        while [cont][
+            case (size tt1) > 0 [
+ true [
+                case (first tt1) = "op" [
+ true [
+                    op: first tv1
+                    case op = "!" [
+ true [
+                        fr: factCheck val
+                        case fr\0 = "" [
+ true [
+                            val: fr\1
+                            tt1: drop tt1
+                            tv1: drop tv1
+                        ]
+ false [
+                            err: fr\0
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        case op = "%" [
+ true [
+                            val: val / 100.0
+                            tt1: drop tt1
+                            tv1: drop tv1
+                        ]
+ false [
+                            cont: false
+                        ]
+]
+                    ]
+]
+                ]
+ false [
+                    cont: false
+                ]
+]
+            ]
+ false [
+                cont: false
+            ]
+]
+        ]
+        if err = "" [ return (mk4 tt1 tv1 "" val) ]
+        return (mk4 tt1 tv1 err 0.0)
+    ]
+    return r
+]
+
+pPow: function [tt tv ans deg][
+    r: pPost tt tv ans deg
+    if r\2 = "" [
+        if (first (r\0)) = "op" [
+            if (first (r\1)) = "^" [
+                r2: pUnary (drop (r\0)) (drop (r\1)) ans deg
+                if r2\2 = "" [
+                    pr: powCheck (r\3) (r2\3)
+                    if pr\0 = "" [
+                        return (mk4 (r2\0) (r2\1) "" (pr\1))
+                    ]
+                    return (mk4 (r2\0) (r2\1) (pr\0) 0.0)
+                ]
+                return r2
+            ]
+        ]
+        return r
+    ]
+    return r
+]
+
+pUnary: function [tt tv ans deg][
+    if (first tt) = "op" [
+        op: first tv
+        if op = "+" [
+            return (pUnary (drop tt) (drop tv) ans deg)
+        ]
+        if op = "-" [
+            r: pUnary (drop tt) (drop tv) ans deg
+            if r\2 = "" [
+                return (mk4 (r\0) (r\1) "" (neg (r\3)))
+            ]
+            return r
+        ]
+    ]
+    return (pPow tt tv ans deg)
+]
+
+applyMulOp: function [op a b][
+    if op = "*" [ return (mulCheck a b) ]
+    if op = "/" [ return (divCheck a b) ]
+    return (modCheck a b)
+]
+
+pMul: function [tt tv ans deg][
+    r: pUnary tt tv ans deg
+    if r\2 = "" [
+        tt1: r\0
+        tv1: r\1
+        val: r\3
+        err: ""
+        cont: true
+        while [cont][
+            ct: first tt1
+            case ct = "op" [
+ true [
+                op: first tv1
+                case op = "*" [
+ true [
+                    r2: pUnary (drop tt1) (drop tv1) ans deg
+                    case r2\2 = "" [
+ true [
+                        ar: applyMulOp "*" val (r2\3)
+                        case ar\0 = "" [
+ true [
+                            val: ar\1
+                            tt1: r2\0
+                            tv1: r2\1
+                        ]
+ false [
+                            err: ar\0
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        err: r2\2
+                        cont: false
+                    ]
+]
+                ]
+ false [
+                    case op = "/" [
+ true [
+                        r2: pUnary (drop tt1) (drop tv1) ans deg
+                        case r2\2 = "" [
+ true [
+                            ar: divCheck val (r2\3)
+                            case ar\0 = "" [
+ true [
+                                val: ar\1
+                                tt1: r2\0
+                                tv1: r2\1
+                            ]
+ false [
+                                err: ar\0
+                                cont: false
+                            ]
+]
+                        ]
+ false [
+                            err: r2\2
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        case op = "mod" [
+ true [
+                            r2: pUnary (drop tt1) (drop tv1) ans deg
+                            case r2\2 = "" [
+ true [
+                                ar: modCheck val (r2\3)
+                                case ar\0 = "" [
+ true [
+                                    val: ar\1
+                                    tt1: r2\0
+                                    tv1: r2\1
+                                ]
+ false [
+                                    err: ar\0
+                                    cont: false
+                                ]
+]
+                            ]
+ false [
+                                err: r2\2
+                                cont: false
+                            ]
+]
+                        ]
+ false [
+                            cont: false
+                        ]
+]
+                    ]
+]
+                ]
+]
+            ]
+ false [
+                imp: false
+                if ct = "const" [ imp: true ]
+                if ct = "func" [ imp: true ]
+                if ct = "lp" [ imp: true ]
+                case imp [
+ true [
+                    r2: pUnary tt1 tv1 ans deg
+                    case r2\2 = "" [
+ true [
+                        ar: mulCheck val (r2\3)
+                        case ar\0 = "" [
+ true [
+                            val: ar\1
+                            tt1: r2\0
+                            tv1: r2\1
+                        ]
+ false [
+                            err: ar\0
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        err: r2\2
+                        cont: false
+                    ]
+]
+                ]
+ false [
+                    cont: false
+                ]
+]
+            ]
+]
+        ]
+        if err = "" [ return (mk4 tt1 tv1 "" val) ]
+        return (mk4 tt1 tv1 err 0.0)
+    ]
+    return r
+]
+
+pAdd: function [tt tv ans deg][
+    r: pMul tt tv ans deg
+    if r\2 = "" [
+        tt1: r\0
+        tv1: r\1
+        val: r\3
+        err: ""
+        cont: true
+        while [cont][
+            case (first tt1) = "op" [
+ true [
+                op: first tv1
+                case op = "+" [
+ true [
+                    r2: pMul (drop tt1) (drop tv1) ans deg
+                    case r2\2 = "" [
+ true [
+                        ar: addCheck val (r2\3)
+                        case ar\0 = "" [
+ true [
+                            val: ar\1
+                            tt1: r2\0
+                            tv1: r2\1
+                        ]
+ false [
+                            err: ar\0
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        err: r2\2
+                        cont: false
+                    ]
+]
+                ]
+ false [
+                    case op = "-" [
+ true [
+                        r2: pMul (drop tt1) (drop tv1) ans deg
+                        case r2\2 = "" [
+ true [
+                            sr: subCheck val (r2\3)
+                            case sr\0 = "" [
+ true [
+                                val: sr\1
+                                tt1: r2\0
+                                tv1: r2\1
+                            ]
+ false [
+                                err: sr\0
+                                cont: false
+                            ]
+]
+                        ]
+ false [
+                            err: r2\2
+                            cont: false
+                        ]
+]
+                    ]
+ false [
+                        cont: false
+                    ]
+]
+                ]
+]
+            ]
+ false [
+                cont: false
+            ]
+]
+        ]
+        if err = "" [ return (mk4 tt1 tv1 "" val) ]
+        return (mk4 tt1 tv1 err 0.0)
+    ]
+    return r
+]
+
+pExpr: function [tt tv ans deg][
+    return (pAdd tt tv ans deg)
+]
+
+evalLine: function [s ans deg][
+    tr: tokenize s
+    if tr\2 = "" [
+        pr: pExpr (tr\0) (tr\1) ans deg
+        if pr\2 = "" [
+            if (first (pr\0)) = "eof" [
+                if finiteF (pr\3) [ return (mk2 "" (pr\3)) ]
+                return (mk2 "overflow" 0.0)
+            ]
+            return (mk2 "syntax" 0.0)
+        ]
+        return (mk2 (pr\2) 0.0)
+    ]
+    return (mk2 (tr\2) 0.0)
+]
+
+parseNumChars: function [cs][
+    scanning: true
+    while [scanning][
+        case (size cs) = 0 [
+ true [
+            scanning: false
+        ]
+ false [
+            case isWSn (to :integer (first cs)) [
+ true [
+                cs: drop cs
+            ]
+ false [
+                scanning: false
+            ]
+]
+        ]
+]
+    ]
+    if (size cs) = 0 [ return (mk2 "syntax" 0.0) ]
+    sign: 1.0
+    n0: to :integer (first cs)
+    case n0 = 43 [
+ true [
+        cs: drop cs
+    ]
+ false [
+        if n0 = 45 [
+            sign: (neg 1.0)
+            cs: drop cs
+        ]
+    ]
+]
+    if (size cs) = 0 [ return (mk2 "syntax" 0.0) ]
+    firstOk: false
+    n1: to :integer (first cs)
+    case isDigN n1 [
+ true [
+        firstOk: true
+    ]
+ false [
+        if n1 = 46 [
+            rest: drop cs
+            if (size rest) > 0 [
+                if isDigN (to :integer (first rest)) [ firstOk: true ]
+            ]
+        ]
+    ]
+]
+    if firstOk = false [ return (mk2 "syntax" 0.0) ]
+    r: scanNumber cs
+    if r\3 = "" [
+        rem: r\0
+        trailing: true
+        bad: false
+        while [trailing][
+            case (size rem) = 0 [
+ true [
+                trailing: false
+            ]
+ false [
+                case isWSn (to :integer (first rem)) [
+ true [
+                    rem: drop rem
+                ]
+ false [
+                    bad: true
+                    trailing: false
+                ]
+]
+            ]
+]
+        ]
+        if bad [ return (mk2 "syntax" 0.0) ]
+        if sign < 0.0 [ return (mk2 "" (neg (r\2))) ]
+        return (mk2 "" (r\2))
+    ]
+    return (mk2 (r\3) 0.0)
+]
+
+; -------------------- main --------------------
+
+args: arg
+
+degMode: false
+ansVal: 0.0
+expr: ""
+haveExpr: false
+badArg: ""
+rest: args
+while [(size rest) > 0][
+    a: first rest
+    rest: drop rest
+    case a = "--deg" [
+ true [
+        degMode: true
+    ]
+ false [
+        case a = "--ans" [
+ true [
+            if badArg = "" [
+                case (size rest) > 0 [
+ true [
+                    numStr: first rest
+                    rest: drop rest
+                    pr: parseNumChars numStr
+                    case pr\0 = "" [
+ true [
+                        ansVal: pr\1
+                    ]
+ false [
+                        badArg: pr\0
+                    ]
+]
+                ]
+ false [
+                    badArg: "syntax"
+                ]
+]
+            ]
+        ]
+ false [
+            case haveExpr [
+ true [
+                if badArg = "" [ badArg: "syntax" ]
+            ]
+ false [
+                expr: a
+                haveExpr: true
+            ]
+]
+        ]
+]
+    ]
+]
+]
+
+case badArg = "" [
+ true [
+    case haveExpr [
+ true [
+        if expr = "" [
+            panic.unstyled "Error: syntax"
+        ]
+        er: evalLine expr ansVal degMode
+        case er\0 = "" [
+ true [
+            outS: fmtNum (er\1)
+            print outS
+            exit 0
+        ]
+ false [
+            outE: join (mk2 "Error: " er\0)
+            panic.unstyled outE
+        ]
+]
+    ]
+ false [
+        done: false
+        while [done = false][
+            lr: try [ input "" ]
+            stop: false
+            isErr: error? lr
+            case isErr [
+ true [
+                stop: true
+            ]
+ false [
+                line: lr
+                if line = "" [ stop: true ]
+            ]
+]
+            case stop [
+ true [
+                done: true
+            ]
+ false [
+                cs: line
+                restc: cs
+                scanning: true
+                while [scanning][
+                    case (size restc) = 0 [
+ true [
+                        scanning: false
+                    ]
+ false [
+                        case isWSn (to :integer (first restc)) [
+ true [
+                            restc: drop restc
+                        ]
+ false [
+                            scanning: false
+                        ]
+]
+                    ]
+]
+                ]
+                case (size restc) = 0 [
+ true [
+                    done: true
+                ]
+ false [
+                    trimming: true
+                    while [trimming][
+                        case (size restc) = 0 [
+ true [
+                            trimming: false
+                        ]
+ false [
+                            case isWSn (to :integer (last restc)) [
+ true [
+                                restc: take restc ((size restc) - 1)
+                            ]
+ false [
+                                trimming: false
+                            ]
+]
+                        ]
+]
+                    ]
+                    firstCode: to :integer (first restc)
+                    case firstCode = 35 [
+ true [
+                        dn: size restc
+                        isDeg: false
+                        isRad: false
+                        isAns: false
+                        if dn = 4 [
+                            if (to :integer (restc\0)) = 35 [
+                                if (to :integer (restc\1)) = 100 [
+                                    if (to :integer (restc\2)) = 101 [
+                                        if (to :integer (restc\3)) = 103 [ isDeg: true ]
+                                    ]
+                                ]
+                            ]
+                            if (to :integer (restc\0)) = 35 [
+                                if (to :integer (restc\1)) = 114 [
+                                    if (to :integer (restc\2)) = 97 [
+                                        if (to :integer (restc\3)) = 100 [ isRad: true ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                        if dn > 3 [
+                            if (to :integer (restc\0)) = 35 [
+                                if (to :integer (restc\1)) = 97 [
+                                    if (to :integer (restc\2)) = 110 [
+                                        if (to :integer (restc\3)) = 115 [ isAns: true ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                        case isDeg [
+ true [
+                            degMode: true
+                        ]
+ false [
+                            case isRad [
+ true [
+                                degMode: false
+                            ]
+ false [
+                                case isAns [
+ true [
+                                    case dn = 4 [
+ true [
+                                        print "Error: syntax"
+                                    ]
+ false [
+                                        case isWSn (to :integer (restc\4)) [
+ true [
+                                            numCs: dropN restc 4
+                                            nr: parseNumChars numCs
+                                            case nr\0 = "" [
+ true [
+                                                ansVal: nr\1
+                                            ]
+ false [
+                                                outE: join (mk2 "Error: " nr\0)
+                                                print outE
+                                            ]
+]
+                                        ]
+ false [
+                                            print "Error: syntax"
+                                        ]
+]
+                                    ]
+]
+                                ]
+ false [
+                                    print "Error: syntax"
+                                ]
+]
+                            ]
+]
+                        ]
+]
+                    ]
+ false [
+                        er: evalLine line ansVal degMode
+                        case er\0 = "" [
+ true [
+                            outS: fmtNum (er\1)
+                            print outS
+                            ansVal: er\1
+                        ]
+ false [
+                            outE: join (mk2 "Error: " er\0)
+                            print outE
+                        ]
+]
+                    ]
+]
+                ]
+]
+            ]
+]
+        ]
+        exit 0
+    ]
+]
+]
+ false [
+    outE: join (mk2 "Error: " badArg)
+    panic.unstyled outE
+]
+]

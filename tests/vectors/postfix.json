@@ -1,0 +1,11 @@
+[
+  { "id": "fact-3", "expr": "3!", "expected": 6 },
+  { "id": "fact-0", "expr": "0!", "expected": 1 },
+  { "id": "fact-5", "expr": "5!", "expected": 120 },
+  { "id": "percent-50", "expr": "50%", "expected": 0.5 },
+  { "id": "percent-of", "expr": "200 * 10%", "expected": 20 },
+  { "id": "fact-vs-pow", "expr": "2^3!", "expected": 64 },
+  { "id": "fact-paren", "expr": "(1 + 2)!", "expected": 6 },
+  { "id": "fact-float", "expr": "3.5!", "error": "domain" },
+  { "id": "fact-negative", "expr": "(-1)!", "error": "domain" }
+]

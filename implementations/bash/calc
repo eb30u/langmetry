@@ -1,0 +1,797 @@
+#!/usr/bin/env bash
+export LC_ALL=C
+
+MODE="rad"
+ANS="0"
+HAVE_EXPR=0
+EXPR=""
+NUM=""
+ERR=""
+POS=0
+TOK_TYPE=()
+TOK_VAL=()
+
+print_result() {
+  local val="$1" out
+  printf -v out '%.15g' "$val"
+  if [[ $out == "-0" ]]; then
+    out="0"
+  fi
+  printf '%s\n' "$out"
+}
+
+AWK_READY=0
+AWK_PID=""
+AWK_IN=""
+AWK_OUT=""
+
+start_awk() {
+  coproc AWK_COPROC { awk '
+BEGIN {
+  PI = 3.14159265358979323846
+  LN2 = 0.69314718055994530942
+  LOG10 = 2.30258509299404568402
+  DBL_MAX = 1.7976931348623157e308
+  LOG_MAX = 709.782712893384
+  LOG_MIN = -745.1332191019411
+
+  while ((getline line) > 0) {
+    sub(/\r$/, "", line)
+    nf = split(line, f, " ")
+    if (nf != 4) {
+      printf "ERR 11\n"
+      fflush()
+      continue
+    }
+    op = f[1]
+    a = f[2]
+    b = f[3]
+    mode = f[4]
+    if (op !~ /^(add|sub|mul|div|mod|neg|percent|validate|pow|fact|sqrt|cbrt|abs|ln|log|log2|exp|sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|round)$/) {
+      printf "ERR 11\n"
+      fflush()
+      continue
+    }
+    if (a !~ /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$/ || b !~ /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$/) {
+      printf "ERR 11\n"
+      fflush()
+      continue
+    }
+    if (mode != "rad" && mode != "deg") {
+      printf "ERR 11\n"
+      fflush()
+      continue
+    }
+    code = compute(op, a, b, mode)
+    if (code == 0) {
+      printf "OK %.17g\n", RES
+    } else {
+      printf "ERR %d\n", code
+    }
+    fflush()
+  }
+}
+
+function compute(op, a, b, mode, ax, y, negflag, ab, logmag, r, n, i, e, em, x2, c) {
+  a += 0
+  b += 0
+
+  if (op == "div" || op == "mod") {
+    if (b == 0) return 12
+  }
+  if (!finite(a)) return 11
+  if ((op == "add" || op == "sub" || op == "mul" || op == "div" || op == "mod" || op == "pow") && !finite(b)) return 11
+
+  if (op == "add") {
+    return outv(a + b)
+  } else if (op == "sub") {
+    return outv(a - b)
+  } else if (op == "mul") {
+    return outv(a * b)
+  } else if (op == "div") {
+    return outv(a / b)
+  } else if (op == "mod") {
+    return outv(a % b)
+  } else if (op == "neg") {
+    return outv(-a)
+  } else if (op == "percent") {
+    return outv(a / 100)
+  } else if (op == "validate") {
+    return outv(a)
+  } else if (op == "pow") {
+    if (b == 0) {
+      return outv(1)
+    }
+    if (a == 0) {
+      if (b < 0) return 10
+      return outv(0)
+    }
+    if (a < 0) {
+      if (b != int(b)) return 10
+      negflag = isodd(b)
+      ab = -a
+    } else {
+      negflag = 0
+      ab = a
+    }
+    if (ab == 1) {
+      r = 1
+    } else {
+      logmag = b * log(ab)
+      if (!finite(logmag)) {
+        if (logmag > 0) return 11
+        r = 0
+      } else if (logmag > LOG_MAX) {
+        return 11
+      } else if (logmag < LOG_MIN) {
+        r = 0
+      } else {
+        r = ab ^ b
+      }
+    }
+    if (negflag) r = -r
+    return outv(r)
+  } else if (op == "fact") {
+    if (a < 0 || a != int(a)) return 10
+    if (a > 170) return 11
+    n = int(a)
+    r = 1
+    for (i = 2; i <= n; i++) r *= i
+    return outv(r)
+  } else if (op == "sqrt") {
+    if (a < 0) return 10
+    return outv(sqrt(a))
+  } else if (op == "cbrt") {
+    if (a == 0) {
+      return outv(0)
+    }
+    ax = (a < 0 ? -a : a)
+    y = exp(log(ax) / 3)
+    y = (2 * y + ax / (y * y)) / 3
+    y = (2 * y + ax / (y * y)) / 3
+    if (a < 0) y = -y
+    return outv(y)
+  } else if (op == "abs") {
+    return outv(a < 0 ? -a : a)
+  } else if (op == "ln") {
+    if (a <= 0) return 10
+    return outv(log(a))
+  } else if (op == "log") {
+    if (a <= 0) return 10
+    return outv(log(a) / LOG10)
+  } else if (op == "log2") {
+    if (a <= 0) return 10
+    return outv(log(a) / LN2)
+  } else if (op == "exp") {
+    if (a > LOG_MAX) return 11
+    if (a < LOG_MIN) return outv(0)
+    return outv(exp(a))
+  } else if (op == "sin") {
+    if (mode == "deg") {
+      r = a % 360
+      if (r < 0) r += 360
+      if (r == 0) return outv(0)
+      if (r == 90) return outv(1)
+      if (r == 180) return outv(0)
+      if (r == 270) return outv(-1)
+      return outv(sin(r * PI / 180))
+    } else {
+      return outv(sin(a))
+    }
+  } else if (op == "cos") {
+    if (mode == "deg") {
+      r = a % 360
+      if (r < 0) r += 360
+      if (r == 0) return outv(1)
+      if (r == 90) return outv(0)
+      if (r == 180) return outv(-1)
+      if (r == 270) return outv(0)
+      return outv(cos(r * PI / 180))
+    } else {
+      return outv(cos(a))
+    }
+  } else if (op == "tan") {
+    if (mode == "deg") {
+      r = a % 360
+      if (r < 0) r += 360
+      if (r == 0 || r == 180) return outv(0)
+      if (r == 90 || r == 270) return 10
+      c = cos(r * PI / 180)
+      if (c == 0) return 10
+      return outv(sin(r * PI / 180) / c)
+    } else {
+      r = a % PI
+      if (r == PI / 2 || r == -PI / 2) return 10
+      c = cos(a)
+      if (c == 0) return 10
+      return outv(sin(a) / c)
+    }
+  } else if (op == "asin") {
+    if (a < -1 || a > 1) return 10
+    r = atan2(a, sqrt((1 - a) * (1 + a)))
+    if (mode == "deg") r = r * 180 / PI
+    return outv(r)
+  } else if (op == "acos") {
+    if (a < -1 || a > 1) return 10
+    r = atan2(sqrt((1 - a) * (1 + a)), a)
+    if (mode == "deg") r = r * 180 / PI
+    return outv(r)
+  } else if (op == "atan") {
+    r = atan2(a, 1)
+    if (mode == "deg") r = r * 180 / PI
+    return outv(r)
+  } else if (op == "sinh") {
+    if (a > 20) {
+      if (a - LN2 > LOG_MAX) return 11
+      return outv(exp(a - LN2))
+    } else if (a < -20) {
+      if (-a - LN2 > LOG_MAX) return 11
+      return outv(-exp(-a - LN2))
+    } else {
+      return outv((exp(a) - exp(-a)) / 2)
+    }
+  } else if (op == "cosh") {
+    ax = (a < 0 ? -a : a)
+    if (ax > 20) {
+      if (ax - LN2 > LOG_MAX) return 11
+      return outv(exp(ax - LN2))
+    } else {
+      return outv((exp(a) + exp(-a)) / 2)
+    }
+  } else if (op == "tanh") {
+    if (a > 20) {
+      return outv(1)
+    } else if (a < -20) {
+      return outv(-1)
+    } else {
+      e = exp(a)
+      em = exp(-a)
+      return outv((e - em) / (e + em))
+    }
+  } else if (op == "asinh") {
+    ax = (a < 0 ? -a : a)
+    if (ax == 0) {
+      return outv(0)
+    }
+    if (ax > 1e150) {
+      r = log(ax) + LN2
+    } else if (ax < 1e-4) {
+      x2 = ax * ax
+      r = ax - ax * x2 / 6 + 3 * ax * x2 * x2 / 40 - 5 * ax * x2 * x2 * x2 / 112
+    } else {
+      r = log(ax + sqrt(ax * ax + 1))
+    }
+    if (a < 0) r = -r
+    return outv(r)
+  } else if (op == "acosh") {
+    if (a < 1) return 10
+    if (a > 1e150) {
+      return outv(log(a) + LN2)
+    }
+    return outv(log(a + sqrt((a - 1) * (a + 1))))
+  } else if (op == "atanh") {
+    if (a <= -1 || a >= 1) return 10
+    ax = (a < 0 ? -a : a)
+    if (ax == 0) {
+      return outv(0)
+    }
+    if (ax < 1e-4) {
+      x2 = ax * ax
+      r = ax + ax * x2 / 3 + ax * x2 * x2 / 5 + ax * x2 * x2 * x2 / 7
+      if (a < 0) r = -r
+      return outv(r)
+    }
+    return outv(0.5 * log((1 + a) / (1 - a)))
+  } else if (op == "floor") {
+    return outv(ffloor(a))
+  } else if (op == "ceil") {
+    return outv(fceil(a))
+  } else if (op == "round") {
+    if (a >= 0) {
+      r = ffloor(a + 0.5)
+    } else {
+      r = fceil(a - 0.5)
+    }
+    return outv(r)
+  }
+  return 11
+}
+
+function finite(x, half) {
+  if (x != x) return 0
+  if (x > DBL_MAX || x < -DBL_MAX) return 0
+  if (x == 0) return 1
+  half = x / 2
+  if (half == x) return 0
+  return 1
+}
+
+function outv(r, half) {
+  if (r != r) return 11
+  if (r > DBL_MAX || r < -DBL_MAX) return 11
+  if (r == 0) {
+    r = 0
+  } else {
+    half = r / 2
+    if (half == r) return 11
+  }
+  RES = r
+  return 0
+}
+
+function isodd(n, t) {
+  t = n - 2 * int(n / 2)
+  return (t != 0)
+}
+
+function ffloor(x, t) {
+  t = int(x)
+  if (x < 0 && x != t) t--
+  return t
+}
+
+function fceil(x, t) {
+  t = int(x)
+  if (x > 0 && x != t) t++
+  return t
+}
+' 2>/dev/null; }
+  AWK_IN=${AWK_COPROC[1]}
+  AWK_OUT=${AWK_COPROC[0]}
+  AWK_PID=$AWK_COPROC_PID
+  AWK_READY=1
+}
+
+stop_awk() {
+  local rc=$?
+  if [[ -n $AWK_IN ]]; then
+    { exec {AWK_IN}>&-; } 2>/dev/null
+    AWK_IN=""
+  fi
+  if [[ -n $AWK_OUT ]]; then
+    { exec {AWK_OUT}<&-; } 2>/dev/null
+    AWK_OUT=""
+  fi
+  if [[ -n $AWK_PID ]]; then
+    wait "$AWK_PID" 2>/dev/null
+    AWK_PID=""
+  fi
+  AWK_READY=0
+  return "$rc"
+}
+
+trap stop_awk EXIT
+
+math_call() {
+  local op="$1" a="$2" b="$3" status val
+  case "$op" in
+    '+') op="add" ;;
+    '-') op="sub" ;;
+    '*') op="mul" ;;
+    '/') op="div" ;;
+  esac
+  if (( ! AWK_READY )); then
+    start_awk
+  fi
+  if [[ -z $AWK_IN || -z $AWK_OUT ]]; then
+    ERR="Error: overflow"
+    return 1
+  fi
+  if ! printf '%s %s %s %s\n' "$op" "$a" "$b" "$MODE" >&"${AWK_IN}"; then
+    ERR="Error: overflow"
+    return 1
+  fi
+  if ! IFS=' ' read -r status val <&"${AWK_OUT}"; then
+    ERR="Error: overflow"
+    return 1
+  fi
+  val="${val%$'\r'}"
+  case "$status" in
+    OK)
+      if [[ -n $val ]]; then
+        NUM="$val"
+        return 0
+      fi
+      ;;
+    ERR)
+      case "$val" in
+        10) ERR="Error: domain" ;;
+        11) ERR="Error: overflow" ;;
+        12) ERR="Error: division by zero" ;;
+        *) ERR="Error: overflow" ;;
+      esac
+      return 1
+      ;;
+  esac
+  ERR="Error: overflow"
+  return 1
+}
+
+tokenize() {
+  local expr="$1"
+  local n=${#expr} i=0 rest tok ch next is_num
+  TOK_TYPE=()
+  TOK_VAL=()
+  while (( i < n )); do
+    ch="${expr:i:1}"
+    case "$ch" in
+      ' '|$'\t'|$'\n'|$'\r'|$'\v'|$'\f')
+        ((i++))
+        continue
+        ;;
+    esac
+
+    is_num=0
+    if [[ $ch =~ [0-9] ]]; then
+      is_num=1
+    elif [[ $ch == '.' ]] && (( i + 1 < n )); then
+      next="${expr:i+1:1}"
+      if [[ $next =~ [0-9] ]]; then
+        is_num=1
+      fi
+    fi
+
+    if (( is_num )); then
+      rest="${expr:i}"
+      if [[ $rest =~ ^([0-9]+(\.[0-9]*)?|\.[0-9]+)(e[+-]?[0-9]+)? ]]; then
+        tok="${BASH_REMATCH[0]}"
+        TOK_TYPE+=("NUMBER")
+        TOK_VAL+=("$tok")
+        (( i += ${#tok} ))
+        continue
+      fi
+    fi
+
+    if [[ $ch =~ [A-Za-z] ]]; then
+      rest="${expr:i}"
+      if [[ $rest =~ ^[A-Za-z][A-Za-z0-9]* ]]; then
+        tok="${BASH_REMATCH[0]}"
+        (( i += ${#tok} ))
+        case "$tok" in
+          sqrt|cbrt|abs|ln|log|log2|exp|sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|round)
+            TOK_TYPE+=("FUNC")
+            TOK_VAL+=("$tok")
+            ;;
+          pi|e|tau|phi|ans)
+            TOK_TYPE+=("CONST")
+            TOK_VAL+=("$tok")
+            ;;
+          mod)
+            TOK_TYPE+=("OP")
+            TOK_VAL+=("mod")
+            ;;
+          *)
+            ERR="Error: syntax"
+            return 1
+            ;;
+        esac
+        continue
+      fi
+    fi
+
+    case "$ch" in
+      '+'|'-'|'*'|'/'|'^'|'!'|'%'|'('|')')
+        TOK_TYPE+=("OP")
+        TOK_VAL+=("$ch")
+        ((i++))
+        continue
+        ;;
+      *)
+        ERR="Error: syntax"
+        return 1
+        ;;
+    esac
+  done
+  TOK_TYPE+=("EOF")
+  TOK_VAL+=("")
+  return 0
+}
+
+parse_expr() {
+  parse_add
+}
+
+parse_add() {
+  local lhs op
+  parse_mul || return 1
+  lhs="$NUM"
+  while :; do
+    if [[ ${TOK_TYPE[$POS]} == OP ]]; then
+      case "${TOK_VAL[$POS]}" in
+        '+'|'-')
+          op="${TOK_VAL[$POS]}"
+          ;;
+        *)
+          break
+          ;;
+      esac
+      ((POS++))
+      parse_mul || return 1
+      math_call "$op" "$lhs" "$NUM" || return 1
+      lhs="$NUM"
+    else
+      break
+    fi
+  done
+  NUM="$lhs"
+  return 0
+}
+
+parse_mul() {
+  local lhs op t v implicit
+  parse_unary || return 1
+  lhs="$NUM"
+  while :; do
+    t="${TOK_TYPE[$POS]}"
+    v="${TOK_VAL[$POS]}"
+    if [[ $t == OP ]]; then
+      case "$v" in
+        '*'|'/'|mod)
+          op="$v"
+          ;;
+        *)
+          op=""
+          ;;
+      esac
+      if [[ -n $op ]]; then
+        ((POS++))
+        parse_unary || return 1
+        math_call "$op" "$lhs" "$NUM" || return 1
+        lhs="$NUM"
+        continue
+      fi
+    fi
+    implicit=0
+    if [[ $t == CONST || $t == FUNC ]]; then
+      implicit=1
+    elif [[ $t == OP && $v == '(' ]]; then
+      implicit=1
+    fi
+    if (( implicit )); then
+      parse_unary || return 1
+      math_call "*" "$lhs" "$NUM" || return 1
+      lhs="$NUM"
+      continue
+    fi
+    break
+  done
+  NUM="$lhs"
+  return 0
+}
+
+parse_unary() {
+  if [[ ${TOK_TYPE[$POS]} == OP ]]; then
+    case "${TOK_VAL[$POS]}" in
+      '+')
+        ((POS++))
+        parse_unary || return 1
+        return 0
+        ;;
+      '-')
+        ((POS++))
+        parse_unary || return 1
+        math_call "neg" "$NUM" "0" || return 1
+        return 0
+        ;;
+    esac
+  fi
+  parse_power
+}
+
+parse_power() {
+  local base exp
+  parse_postfix || return 1
+  base="$NUM"
+  if [[ ${TOK_TYPE[$POS]} == OP && ${TOK_VAL[$POS]} == '^' ]]; then
+    ((POS++))
+    parse_unary || return 1
+    exp="$NUM"
+    math_call "pow" "$base" "$exp" || return 1
+    return 0
+  fi
+  NUM="$base"
+  return 0
+}
+
+parse_postfix() {
+  parse_primary || return 1
+  while [[ ${TOK_TYPE[$POS]} == OP ]]; do
+    case "${TOK_VAL[$POS]}" in
+      '!')
+        ((POS++))
+        math_call "fact" "$NUM" "0" || return 1
+        ;;
+      '%')
+        ((POS++))
+        math_call "percent" "$NUM" "0" || return 1
+        ;;
+      *)
+        break
+        ;;
+    esac
+  done
+  return 0
+}
+
+parse_primary() {
+  local t v arg func
+  t="${TOK_TYPE[$POS]}"
+  v="${TOK_VAL[$POS]}"
+  case "$t" in
+    NUMBER)
+      NUM="$v"
+      ((POS++))
+      return 0
+      ;;
+    CONST)
+      case "$v" in
+        pi) NUM="3.14159265358979323846" ;;
+        e) NUM="2.71828182845904523536" ;;
+        tau) NUM="6.28318530717958647692" ;;
+        phi) NUM="1.61803398874989484820" ;;
+        ans) NUM="$ANS" ;;
+      esac
+      ((POS++))
+      return 0
+      ;;
+    FUNC)
+      func="$v"
+      ((POS++))
+      if [[ ${TOK_TYPE[$POS]} != OP || ${TOK_VAL[$POS]} != '(' ]]; then
+        ERR="Error: syntax"
+        return 1
+      fi
+      ((POS++))
+      parse_expr || return 1
+      arg="$NUM"
+      if [[ ${TOK_TYPE[$POS]} != OP || ${TOK_VAL[$POS]} != ')' ]]; then
+        ERR="Error: syntax"
+        return 1
+      fi
+      ((POS++))
+      math_call "$func" "$arg" "0" || return 1
+      return 0
+      ;;
+    OP)
+      if [[ $v == '(' ]]; then
+        ((POS++))
+        parse_expr || return 1
+        if [[ ${TOK_TYPE[$POS]} != OP || ${TOK_VAL[$POS]} != ')' ]]; then
+          ERR="Error: syntax"
+          return 1
+        fi
+        ((POS++))
+        return 0
+      fi
+      ERR="Error: syntax"
+      return 1
+      ;;
+    *)
+      ERR="Error: syntax"
+      return 1
+      ;;
+  esac
+}
+
+evaluate_expression() {
+  local expr="$1"
+  ERR=""
+  NUM=""
+  POS=0
+  tokenize "$expr" || return 1
+  parse_expr || return 1
+  if [[ ${TOK_TYPE[$POS]} != EOF ]]; then
+    ERR="Error: syntax"
+    return 1
+  fi
+  math_call "validate" "$NUM" "0" || return 1
+  return 0
+}
+
+validate_ans() {
+  local val="$1"
+  if [[ ! $val =~ ^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)(e[+-]?[0-9]+)?$ ]]; then
+    ERR="Error: syntax"
+    return 1
+  fi
+  math_call "validate" "$val" "0" || return 1
+  return 0
+}
+
+parse_cli() {
+  local -a args=("$@")
+  local n=${#args[@]} i=0 arg val
+  while (( i < n )); do
+    arg="${args[$i]}"
+    case "$arg" in
+      --deg)
+        MODE="deg"
+        ;;
+      --ans)
+        ((i++))
+        if (( i >= n )); then
+          ERR="Error: syntax"
+          return 1
+        fi
+        val="${args[$i]}"
+        validate_ans "$val" || return 1
+        ANS="$NUM"
+        ;;
+      *)
+        if (( HAVE_EXPR )); then
+          ERR="Error: syntax"
+          return 1
+        fi
+        EXPR="$arg"
+        HAVE_EXPR=1
+        ;;
+    esac
+    ((i++))
+  done
+  return 0
+}
+
+run_stdin() {
+  local line val
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*$ ]]; then
+      break
+    fi
+    if [[ $line =~ ^[[:space:]]*#deg[[:space:]]*$ ]]; then
+      MODE="deg"
+      continue
+    fi
+    if [[ $line =~ ^[[:space:]]*#rad[[:space:]]*$ ]]; then
+      MODE="rad"
+      continue
+    fi
+    if [[ $line =~ ^[[:space:]]*#ans[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then
+      val="${BASH_REMATCH[1]}"
+      if validate_ans "$val"; then
+        ANS="$NUM"
+      else
+        printf '%s\n' "$ERR"
+      fi
+      continue
+    fi
+    if [[ $line =~ ^[[:space:]]*# ]]; then
+      printf '%s\n' "Error: syntax"
+      continue
+    fi
+    if evaluate_expression "$line"; then
+      ANS="$NUM"
+      print_result "$NUM"
+    else
+      printf '%s\n' "$ERR"
+    fi
+  done
+  return 0
+}
+
+main() {
+  MODE="rad"
+  ANS="0"
+  HAVE_EXPR=0
+  EXPR=""
+  ERR=""
+  NUM=""
+  POS=0
+  if ! parse_cli "$@"; then
+    printf '%s\n' "$ERR" >&2
+    exit 1
+  fi
+  if (( HAVE_EXPR )); then
+    if evaluate_expression "$EXPR"; then
+      ANS="$NUM"
+      print_result "$NUM"
+      exit 0
+    else
+      printf '%s\n' "$ERR" >&2
+      exit 1
+    fi
+  fi
+  run_stdin
+  exit 0
+}
+
+main "$@"

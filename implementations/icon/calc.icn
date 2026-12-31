@@ -1,0 +1,1065 @@
+record token(kind, val)
+
+global g_ws, g_digits, g_alpha, g_alnum, g_tokens, g_pos, g_err, g_ans, g_deg
+
+procedure main(args)
+   local i, nargs, arg, have_expr, expr, line, trimmed, numtxt, v, r, tlen
+
+   g_ws := " " || "\t" || "\r" || "\n" || char(11) || char(12)
+   g_digits := "0123456789"
+   g_alpha := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+   g_alnum := g_alpha || g_digits
+   g_err := ""
+   g_ans := 0.0
+   g_deg := 0
+   have_expr := 0
+   expr := ""
+   nargs := *args
+
+   i := 1
+   while i <= nargs do {
+      arg := args[i]
+      if arg == "--deg" then {
+         g_deg := 1
+      }
+      else if arg == "--ans" then {
+         i := i + 1
+         if i > nargs then {
+            write(&errout, "Error: syntax")
+            exit(1)
+         }
+         v := parse_number_arg(args[i])
+         if *g_err > 0 then {
+            write(&errout, g_err)
+            exit(1)
+         }
+         g_ans := v
+      }
+      else {
+         if have_expr = 1 then {
+            write(&errout, "Error: syntax")
+            exit(1)
+         }
+         expr := arg
+         have_expr := 1
+      }
+      i := i + 1
+   }
+
+   if have_expr = 1 then {
+      r := evaluate(expr)
+      if *g_err > 0 then {
+         write(&errout, g_err)
+         exit(1)
+      }
+      g_ans := r
+      write(format_result(r))
+      exit(0)
+   }
+
+   while line := read() do {
+      trimmed := trim_ws(line)
+      if *trimmed = 0 then break
+      if trimmed == "#deg" then {
+         g_deg := 1
+      }
+      else if trimmed == "#rad" then {
+         g_deg := 0
+      }
+      else if trimmed[1] == "#" then {
+         if trimmed == "#ans" then {
+            write("Error: syntax")
+         }
+         else if *trimmed >= 5 then {
+            if trimmed[1:5] == "#ans" then {
+               if find(trimmed[5], g_ws) then {
+                  tlen := *trimmed
+                  numtxt := trim_ws(trimmed[5:tlen+1])
+                  v := parse_number_arg(numtxt)
+                  if *g_err > 0 then write(g_err)
+                  else g_ans := v
+               }
+               else write("Error: syntax")
+            }
+            else write("Error: syntax")
+         }
+         else write("Error: syntax")
+      }
+      else {
+         r := evaluate(trimmed)
+         if *g_err > 0 then write(g_err)
+         else {
+            g_ans := r
+            write(format_result(r))
+         }
+      }
+   }
+   exit(0)
+end
+
+procedure is_ws(c)
+   if find(c, g_ws) then return 1
+   fail
+end
+
+procedure is_digit(c)
+   if find(c, g_digits) then return 1
+   fail
+end
+
+procedure is_alpha(c)
+   if find(c, g_alpha) then return 1
+   fail
+end
+
+procedure is_alnum(c)
+   if find(c, g_alnum) then return 1
+   fail
+end
+
+procedure is_exp_char(c)
+   if c == "e" then return 1
+   if c == "E" then return 1
+   fail
+end
+
+procedure is_sign_char(c)
+   if c == "+" then return 1
+   if c == "-" then return 1
+   fail
+end
+
+procedure is_constant_name(name)
+   if name == "pi" then return 1
+   if name == "e" then return 1
+   if name == "tau" then return 1
+   if name == "phi" then return 1
+   if name == "ans" then return 1
+   fail
+end
+
+procedure is_function_name(name)
+   if name == "sqrt" then return 1
+   if name == "cbrt" then return 1
+   if name == "abs" then return 1
+   if name == "ln" then return 1
+   if name == "log" then return 1
+   if name == "log2" then return 1
+   if name == "exp" then return 1
+   if name == "sin" then return 1
+   if name == "cos" then return 1
+   if name == "tan" then return 1
+   if name == "asin" then return 1
+   if name == "acos" then return 1
+   if name == "atan" then return 1
+   if name == "sinh" then return 1
+   if name == "cosh" then return 1
+   if name == "tanh" then return 1
+   if name == "asinh" then return 1
+   if name == "acosh" then return 1
+   if name == "atanh" then return 1
+   if name == "floor" then return 1
+   if name == "ceil" then return 1
+   if name == "round" then return 1
+   fail
+end
+
+procedure starts_implicit(t)
+   if t.kind == "const" then return 1
+   if t.kind == "func" then return 1
+   if t.kind == "lparen" then return 1
+   fail
+end
+
+procedure fail_with(msg)
+   if *g_err = 0 then g_err := msg
+   return 0
+end
+
+procedure trim_ws(s)
+   local i, j
+   i := 1
+   j := *s
+   while i <= j & find(s[i], g_ws) do i := i + 1
+   while j >= i & find(s[j], g_ws) do j := j - 1
+   if i > j then return ""
+   return s[i:j+1]
+end
+
+procedure absval(x)
+   if x < 0.0 then return -x
+   if x = 0.0 then return 0.0
+   return x
+end
+
+procedure isfinite(x)
+   if x ~= x then fail
+   if x > 1.7976931348623157e308 then fail
+   if x < -1.7976931348623157e308 then fail
+   return 1
+end
+
+procedure is_integer_value(x)
+   if (absval(x) % 1.0) = 0.0 then return 1
+   fail
+end
+
+procedure is_odd_integer(x)
+   if ((absval(x) / 2.0) % 1.0) = 0.0 then fail
+   return 1
+end
+
+procedure find_exp_marker(s)
+   local p
+   if p := find("e", s) then return p
+   if p := find("E", s) then return p
+   return 0
+end
+
+procedure sig_exceeds_max(sig)
+   local i, a, b, maxsig
+   maxsig := "17976931348623157"
+   i := 1
+   while i <= 17 do {
+      a := ord(sig[i])
+      b := ord(maxsig[i])
+      if a < b then fail
+      if a > b then return 1
+      i := i + 1
+   }
+   fail
+end
+
+procedure parse_decimal_literal(s)
+   local n, epos, mant, exptxt, dpos, intpart, fracpart, digits
+   local i, k, intlen, exp_sign, exp_val, c, e10, sig, j, canon, r, mstr, base, tail
+
+   n := *s
+   epos := find_exp_marker(s)
+   if epos > 0 then {
+      mant := s[1:epos]
+      exptxt := s[epos+1:n+1]
+   }
+   else {
+      mant := s
+      exptxt := ""
+   }
+
+   exp_sign := 1
+   exp_val := 0
+   if *exptxt > 0 then {
+      i := 1
+      c := exptxt[1]
+      if c == "+" then i := 2
+      else if c == "-" then {
+         exp_sign := -1
+         i := 2
+      }
+      while i <= *exptxt do {
+         if exp_val < 1000000 then {
+            exp_val := exp_val * 10 + (ord(exptxt[i]) - 48)
+         }
+         i := i + 1
+      }
+   }
+   exp_val := exp_sign * exp_val
+
+   if dpos := find(".", mant) then {
+      intpart := mant[1:dpos]
+      fracpart := mant[dpos+1:*mant+1]
+   }
+   else {
+      intpart := mant
+      fracpart := ""
+   }
+
+   digits := intpart || fracpart
+   i := 1
+   while i <= *digits do {
+      if digits[i] ~== "0" then break
+      i := i + 1
+   }
+   if i > *digits then return 0.0
+
+   k := i
+   intlen := *intpart
+   e10 := intlen - k + exp_val
+   if e10 > 308 then return fail_with("Error: overflow")
+   if e10 < -324 then return 0.0
+
+   if e10 = 308 then {
+      sig := ""
+      j := 0
+      while j < 17 do {
+         if k + j <= *digits then sig := sig || digits[k+j]
+         else sig := sig || "0"
+         j := j + 1
+      }
+      if sig_exceeds_max(sig) then return fail_with("Error: overflow")
+   }
+
+   canon := intpart
+   if *canon = 0 then canon := "0"
+   canon := canon || "."
+   if *fracpart = 0 then fracpart := "0"
+   canon := canon || fracpart
+   if *exptxt > 0 then canon := canon || "e" || exptxt
+
+   if r := real(canon) then {
+      if isfinite(r) then {
+         if r ~= 0.0 then return r
+      }
+      else return fail_with("Error: overflow")
+   }
+   if e10 >= 0 then return fail_with("Error: overflow")
+   if e10 >= -308 then return 0.0
+   if e10 < -324 then return 0.0
+   sig := digits[k:*digits+1]
+   mstr := sig[1] || "."
+   if *sig > 1 then mstr := mstr || sig[2:*sig+1]
+   else mstr := mstr || "0"
+   base := real("1e-308")
+   tail := real("1e" || string(e10 + 308))
+   r := real(mstr) * base * tail
+   if r > 0.0 then return r
+   return 0.0
+end
+procedure parse_number_arg(text)
+   local s, n, i, sign, start, c, j
+   g_err := ""
+   s := trim_ws(text)
+   n := *s
+   if n = 0 then return fail_with("Error: syntax")
+   sign := 1.0
+   i := 1
+   c := s[1]
+   if c == "+" then {
+      i := 2
+   }
+   else if c == "-" then {
+      sign := -1.0
+      i := 2
+   }
+   if i > n then return fail_with("Error: syntax")
+   start := i
+   c := s[i]
+   if is_digit(c) then {
+      while i <= n & is_digit(s[i]) do i := i + 1
+      if i <= n then {
+         if s[i] == "." then {
+            i := i + 1
+            while i <= n & is_digit(s[i]) do i := i + 1
+         }
+      }
+   }
+   else if c == "." then {
+      if i < n & is_digit(s[i+1]) then {
+         i := i + 1
+         while i <= n & is_digit(s[i]) do i := i + 1
+      }
+      else return fail_with("Error: syntax")
+   }
+   else return fail_with("Error: syntax")
+
+   if i <= n then {
+      if is_exp_char(s[i]) then {
+         j := i + 1
+         if j <= n then {
+            if is_sign_char(s[j]) then j := j + 1
+         }
+         if j <= n & is_digit(s[j]) then {
+            i := j
+            while i <= n & is_digit(s[i]) do i := i + 1
+         }
+         else return fail_with("Error: syntax")
+      }
+   }
+   if i <= n then return fail_with("Error: syntax")
+
+   c := parse_decimal_literal(s[start:n+1])
+   if *g_err > 0 then return 0
+   if sign < 0.0 then return -c
+   return c
+end
+
+procedure scan_exponent(s, i, n)
+   local j
+   if i > n then return i
+   if is_exp_char(s[i]) then {
+      j := i + 1
+      if j <= n then {
+         if is_sign_char(s[j]) then j := j + 1
+      }
+      if j <= n then {
+         if is_digit(s[j]) then {
+            while j <= n & is_digit(s[j]) do j := j + 1
+            return j
+         }
+      }
+   }
+   return i
+end
+
+procedure lex(s)
+   local i, n, c, start, toks, numstr, name
+   toks := []
+   i := 1
+   n := *s
+   while i <= n do {
+      c := s[i]
+      if find(c, g_ws) then {
+         i := i + 1
+      }
+      else if is_digit(c) then {
+         start := i
+         while i <= n & is_digit(s[i]) do i := i + 1
+         if i <= n then {
+            if s[i] == "." then {
+               i := i + 1
+               while i <= n & is_digit(s[i]) do i := i + 1
+            }
+         }
+         i := scan_exponent(s, i, n)
+         numstr := s[start:i]
+         put(toks, token("num", numstr))
+      }
+      else if c == "." then {
+         if i < n & is_digit(s[i+1]) then {
+            start := i
+            i := i + 1
+            while i <= n & is_digit(s[i]) do i := i + 1
+            i := scan_exponent(s, i, n)
+            numstr := s[start:i]
+            put(toks, token("num", numstr))
+         }
+         else return fail_with("Error: syntax")
+      }
+      else if is_alpha(c) then {
+         start := i
+         i := i + 1
+         while i <= n & is_alnum(s[i]) do i := i + 1
+         name := s[start:i]
+         if is_constant_name(name) then put(toks, token("const", name))
+         else if is_function_name(name) then put(toks, token("func", name))
+         else if name == "mod" then put(toks, token("mod", name))
+         else return fail_with("Error: syntax")
+      }
+      else if c == "+" then {
+         put(toks, token("plus", c))
+         i := i + 1
+      }
+      else if c == "-" then {
+         put(toks, token("minus", c))
+         i := i + 1
+      }
+      else if c == "*" then {
+         put(toks, token("star", c))
+         i := i + 1
+      }
+      else if c == "/" then {
+         put(toks, token("slash", c))
+         i := i + 1
+      }
+      else if c == "^" then {
+         put(toks, token("caret", c))
+         i := i + 1
+      }
+      else if c == "!" then {
+         put(toks, token("bang", c))
+         i := i + 1
+      }
+      else if c == "%" then {
+         put(toks, token("percent", c))
+         i := i + 1
+      }
+      else if c == "(" then {
+         put(toks, token("lparen", c))
+         i := i + 1
+      }
+      else if c == ")" then {
+         put(toks, token("rparen", c))
+         i := i + 1
+      }
+      else return fail_with("Error: syntax")
+   }
+   put(toks, token("eof", ""))
+   return toks
+end
+
+procedure evaluate(s)
+   local toks, v, t
+   g_err := ""
+   toks := lex(s)
+   if *g_err > 0 then return 0
+   g_tokens := toks
+   g_pos := 1
+   v := parse_expr()
+   if *g_err > 0 then return 0
+   t := peek()
+   if t.kind ~== "eof" then return fail_with("Error: syntax")
+   return v
+end
+
+procedure peek()
+   if g_pos <= *g_tokens then return g_tokens[g_pos]
+   return g_tokens[*g_tokens]
+end
+
+procedure advance()
+   local t
+   t := peek()
+   if g_pos <= *g_tokens then g_pos := g_pos + 1
+   return t
+end
+
+procedure parse_expr()
+   local left, right, t
+   left := parse_term()
+   if *g_err > 0 then return 0
+   while *g_err = 0 do {
+      t := peek()
+      if t.kind == "plus" then {
+         t := advance()
+         right := parse_term()
+         if *g_err > 0 then return 0
+         left := safe_add(left, right)
+         if *g_err > 0 then return 0
+      }
+      else if t.kind == "minus" then {
+         t := advance()
+         right := parse_term()
+         if *g_err > 0 then return 0
+         left := safe_sub(left, right)
+         if *g_err > 0 then return 0
+      }
+      else break
+   }
+   return left
+end
+
+procedure parse_term()
+   local left, right, t
+   left := parse_unary()
+   if *g_err > 0 then return 0
+   while *g_err = 0 do {
+      t := peek()
+      if t.kind == "star" then {
+         t := advance()
+         right := parse_unary()
+         if *g_err > 0 then return 0
+         left := safe_mul(left, right)
+         if *g_err > 0 then return 0
+      }
+      else if t.kind == "slash" then {
+         t := advance()
+         right := parse_unary()
+         if *g_err > 0 then return 0
+         left := safe_div(left, right)
+         if *g_err > 0 then return 0
+      }
+      else if t.kind == "mod" then {
+         t := advance()
+         right := parse_unary()
+         if *g_err > 0 then return 0
+         left := safe_mod(left, right)
+         if *g_err > 0 then return 0
+      }
+      else if starts_implicit(t) then {
+         right := parse_unary()
+         if *g_err > 0 then return 0
+         left := safe_mul(left, right)
+         if *g_err > 0 then return 0
+      }
+      else break
+   }
+   return left
+end
+
+procedure parse_unary()
+   local t, v
+   t := peek()
+   if t.kind == "plus" then {
+      t := advance()
+      v := parse_unary()
+      return v
+   }
+   else if t.kind == "minus" then {
+      t := advance()
+      v := parse_unary()
+      if *g_err > 0 then return 0
+      return -v
+   }
+   else return parse_power()
+end
+
+procedure parse_power()
+   local v, right, t
+   v := parse_postfix()
+   if *g_err > 0 then return 0
+   t := peek()
+   if t.kind == "caret" then {
+      t := advance()
+      right := parse_unary()
+      if *g_err > 0 then return 0
+      v := safe_pow(v, right)
+      if *g_err > 0 then return 0
+   }
+   return v
+end
+
+procedure parse_postfix()
+   local v, t
+   v := parse_primary()
+   if *g_err > 0 then return 0
+   while *g_err = 0 do {
+      t := peek()
+      if t.kind == "bang" then {
+         t := advance()
+         v := factorial_value(v)
+         if *g_err > 0 then return 0
+      }
+      else if t.kind == "percent" then {
+         t := advance()
+         v := v / 100.0
+      }
+      else break
+   }
+   return v
+end
+
+procedure parse_primary()
+   local t, v, name
+   t := peek()
+   if t.kind == "num" then {
+      t := advance()
+      return parse_decimal_literal(t.val)
+   }
+   else if t.kind == "const" then {
+      t := advance()
+      return constant_value(t.val)
+   }
+   else if t.kind == "func" then {
+      t := advance()
+      name := t.val
+      t := peek()
+      if t.kind == "lparen" then {
+         t := advance()
+         v := parse_expr()
+         if *g_err > 0 then return 0
+         t := peek()
+         if t.kind == "rparen" then {
+            t := advance()
+            return apply_function(name, v)
+         }
+         else return fail_with("Error: syntax")
+      }
+      else return fail_with("Error: syntax")
+   }
+   else if t.kind == "lparen" then {
+      t := advance()
+      v := parse_expr()
+      if *g_err > 0 then return 0
+      t := peek()
+      if t.kind == "rparen" then {
+         t := advance()
+         return v
+      }
+      else return fail_with("Error: syntax")
+   }
+   else return fail_with("Error: syntax")
+end
+
+procedure constant_value(name)
+   if name == "pi" then return 3.14159265358979323846
+   if name == "e" then return 2.71828182845904523536
+   if name == "tau" then return 6.28318530717958647693
+   if name == "phi" then return 1.61803398874989484820
+   if name == "ans" then return g_ans
+   return fail_with("Error: syntax")
+end
+procedure safe_add(a, b)
+   local r, aa, bb
+   if a > 0.0 then {
+      if b > 0.0 then {
+         aa := absval(a)
+         bb := absval(b)
+         if aa > 1.7976931348623157e308 - bb then return fail_with("Error: overflow")
+      }
+   }
+   else if a < 0.0 then {
+      if b < 0.0 then {
+         aa := absval(a)
+         bb := absval(b)
+         if aa > 1.7976931348623157e308 - bb then return fail_with("Error: overflow")
+      }
+   }
+   r := a + b
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure safe_sub(a, b)
+   return safe_add(a, -b)
+end
+
+procedure safe_mul(a, b)
+   local r, aa, bb
+   if a = 0.0 then return 0.0
+   if b = 0.0 then return 0.0
+   aa := absval(a)
+   bb := absval(b)
+   if aa >= 1.0 then {
+      if bb >= 1.0 then {
+         if aa > 1.7976931348623157e308 / bb then return fail_with("Error: overflow")
+      }
+   }
+   r := a * b
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure safe_div(a, b)
+   local r, aa, bb
+   if b = 0.0 then return fail_with("Error: division by zero")
+   aa := absval(a)
+   bb := absval(b)
+   if bb <= 1.0 then {
+      if aa > 1.7976931348623157e308 * bb then return fail_with("Error: overflow")
+   }
+   r := a / b
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure safe_mod(a, b)
+   local r
+   if b = 0.0 then return fail_with("Error: division by zero")
+   r := a % b
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure factorial_value(n)
+   local k, r
+   if is_integer_value(n) then {
+      if n < 0.0 then return fail_with("Error: domain")
+      if n > 170.0 then return fail_with("Error: overflow")
+      k := integer(n)
+      r := 1.0
+      while k > 1 do {
+         r := r * k
+         k := k - 1
+      }
+      return r
+   }
+   return fail_with("Error: domain")
+end
+
+procedure safe_pow(base, exponent)
+   local babs, sign, lb, ae, alb, lval, r
+   if base = 0.0 then {
+      if exponent = 0.0 then return 1.0
+      if exponent < 0.0 then return fail_with("Error: domain")
+      return 0.0
+   }
+   if exponent = 0.0 then return 1.0
+   if base < 0.0 then {
+      if is_integer_value(exponent) then {
+         if is_odd_integer(exponent) then sign := -1.0
+         else sign := 1.0
+      }
+      else return fail_with("Error: domain")
+   }
+   else sign := 1.0
+
+   babs := absval(base)
+   if babs = 1.0 then return sign
+   lb := log(babs)
+   ae := absval(exponent)
+   alb := absval(lb)
+   if alb >= 1.0 then {
+      if ae > 1.7976931348623157e308 / alb then {
+         if lb > 0.0 then {
+            if exponent > 0.0 then return fail_with("Error: overflow")
+            return 0.0
+         }
+         else {
+            if exponent > 0.0 then return 0.0
+            return fail_with("Error: overflow")
+         }
+      }
+   }
+   lval := lb * exponent
+   if lval > 709.7827128933 then return fail_with("Error: overflow")
+   if lval < -744.4400719214 then return 0.0
+   r := babs ^ exponent
+   if isfinite(r) then return sign * r
+   if lval > 0.0 then return fail_with("Error: overflow")
+   return 0.0
+end
+procedure to_radians(x)
+   if g_deg = 1 then return x * 0.017453292519943295769
+   return x
+end
+
+procedure from_radians(x)
+   if g_deg = 1 then return x * 57.295779513082320876
+   return x
+end
+
+procedure exp_val(x)
+   local r
+   if x > 709.7827128933 then return fail_with("Error: overflow")
+   if x < -745.1332191019 then return 0.0
+   r := exp(x)
+   if isfinite(r) then return r
+   if x < 0.0 then return 0.0
+   return fail_with("Error: overflow")
+end
+
+procedure cbrt_val(x)
+   local y, sign, t, i, r
+   if x = 0.0 then return 0.0
+   if x < 0.0 then {
+      sign := -1.0
+      y := -x
+   }
+   else {
+      sign := 1.0
+      y := x
+   }
+   t := exp(log(y) / 3.0)
+   i := 1
+   while i <= 5 do {
+      t := (2.0 * t + y / (t * t)) / 3.0
+      i := i + 1
+   }
+   r := sign * t
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure sinh_val(x)
+   local a, x2, r
+   a := absval(x)
+   if a > 710.4758600739 then return fail_with("Error: overflow")
+   if a < 0.5 then {
+      x2 := x * x
+      r := x * (1.0 + x2 * (1.0/6.0 + x2 * (1.0/120.0 + x2 * (1.0/5040.0 + x2 * (1.0/362880.0 + x2 * (1.0/39916800.0 + x2 * (1.0/6227020800.0 + x2 / 1307674368000.0)))))))
+      return r
+   }
+   if a >= 20.0 then {
+      r := exp(a - 0.69314718055994530942)
+      if x < 0.0 then return -r
+      return r
+   }
+   if x > 0.0 then r := (exp(x) - exp(-x)) / 2.0
+   else r := -((exp(-x) - exp(x)) / 2.0)
+   return r
+end
+
+procedure cosh_val(x)
+   local a, x2, r
+   a := absval(x)
+   if a > 710.4758600739 then return fail_with("Error: overflow")
+   if a < 0.5 then {
+      x2 := x * x
+      r := 1.0 + x2 * (0.5 + x2 * (1.0/24.0 + x2 * (1.0/720.0 + x2 * (1.0/40320.0 + x2 * (1.0/3628800.0 + x2 * (1.0/479001600.0 + x2 / 87178291200.0))))))
+      return r
+   }
+   if a >= 20.0 then return exp(a - 0.69314718055994530942)
+   r := (exp(a) + exp(-a)) / 2.0
+   return r
+end
+
+procedure tanh_val(x)
+   local a, x2, r, e
+   a := absval(x)
+   if a >= 20.0 then {
+      if x < 0.0 then return -1.0
+      return 1.0
+   }
+   if a < 0.1 then {
+      x2 := x * x
+      r := x * (1.0 + x2 * (-1.0/3.0 + x2 * (2.0/15.0 + x2 * (-17.0/315.0 + x2 * (62.0/2835.0 + x2 * (-1382.0/155925.0 + x2 * (21844.0/6081075.0)))))))
+      return r
+   }
+   e := exp(2.0 * a)
+   r := (e - 1.0) / (e + 1.0)
+   if x < 0.0 then return -r
+   return r
+end
+
+procedure asinh_val(x)
+   local a, x2, r
+   a := absval(x)
+   if a < 0.1 then {
+      x2 := x * x
+      r := x * (1.0 + x2 * (-1.0/6.0 + x2 * (3.0/40.0 + x2 * (-5.0/112.0 + x2 * (35.0/1152.0 + x2 * (-63.0/2816.0 + x2 * (231.0/13312.0)))))))
+      return r
+   }
+   if a <= 1.0e150 then r := log(a + sqrt(a * a + 1.0))
+   else r := log(a) + 0.69314718055994530942
+   if x < 0.0 then return -r
+   return r
+end
+
+procedure acosh_val(x)
+   local t, r
+   if x < 1.0 then return fail_with("Error: domain")
+   if x = 1.0 then return 0.0
+   if x < 2.0 then {
+      t := sqrt((x - 1.0) / 2.0)
+      return 2.0 * asinh_val(t)
+   }
+   if x <= 1.0e150 then r := log(x + sqrt(x * x - 1.0))
+   else r := log(x) + 0.69314718055994530942
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure atanh_val(x)
+   local a, x2, r
+   if x <= -1.0 then return fail_with("Error: domain")
+   if x >= 1.0 then return fail_with("Error: domain")
+   a := absval(x)
+   if a < 0.1 then {
+      x2 := x * x
+      r := x * (1.0 + x2 * (1.0/3.0 + x2 * (1.0/5.0 + x2 * (1.0/7.0 + x2 * (1.0/9.0 + x2 * (1.0/11.0 + x2 * (1.0/13.0)))))))
+      return r
+   }
+   r := 0.5 * log((1.0 + x) / (1.0 - x))
+   if isfinite(r) then return r
+   return fail_with("Error: overflow")
+end
+
+procedure floor_pos(x)
+   local r
+   if x >= 4503599627370496.0 then return x
+   r := (x + 4503599627370496.0) - 4503599627370496.0
+   if r > x then r := r - 1.0
+   return r
+end
+
+procedure ceil_pos(x)
+   local r
+   if x >= 4503599627370496.0 then return x
+   r := (x + 4503599627370496.0) - 4503599627370496.0
+   if r < x then r := r + 1.0
+   return r
+end
+
+procedure round_pos(x)
+   local f
+   if x >= 4503599627370496.0 then return x
+   f := floor_pos(x)
+   if x - f >= 0.5 then return f + 1.0
+   return f
+end
+
+procedure floor_val(x)
+   local a
+   a := absval(x)
+   if a >= 4503599627370496.0 then return x
+   if x >= 0.0 then return floor_pos(x)
+   return -ceil_pos(-x)
+end
+
+procedure ceil_val(x)
+   local a
+   a := absval(x)
+   if a >= 4503599627370496.0 then return x
+   if x >= 0.0 then return ceil_pos(x)
+   return -floor_pos(-x)
+end
+
+procedure round_val(x)
+   local a
+   a := absval(x)
+   if a >= 4503599627370496.0 then return x
+   if x >= 0.0 then return round_pos(x)
+   return -round_pos(-x)
+end
+
+procedure apply_function(name, x)
+   local r, theta
+   if name == "sqrt" then {
+      if x < 0.0 then return fail_with("Error: domain")
+      r := sqrt(x)
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "cbrt" then return cbrt_val(x)
+   else if name == "abs" then return absval(x)
+   else if name == "ln" then {
+      if x <= 0.0 then return fail_with("Error: domain")
+      r := log(x)
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "log" then {
+      if x <= 0.0 then return fail_with("Error: domain")
+      r := log(x) / 2.30258509299404568402
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "log2" then {
+      if x <= 0.0 then return fail_with("Error: domain")
+      r := log(x) / 0.69314718055994530942
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "exp" then return exp_val(x)
+   else if name == "sin" then {
+      theta := to_radians(x)
+      r := sin(theta)
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "cos" then {
+      theta := to_radians(x)
+      r := cos(theta)
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "tan" then {
+      theta := to_radians(x)
+      r := tan(theta)
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "asin" then {
+      if x < -1.0 then return fail_with("Error: domain")
+      if x > 1.0 then return fail_with("Error: domain")
+      r := from_radians(asin(x))
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "acos" then {
+      if x < -1.0 then return fail_with("Error: domain")
+      if x > 1.0 then return fail_with("Error: domain")
+      r := from_radians(acos(x))
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "atan" then {
+      r := from_radians(atan(x))
+      if isfinite(r) then return r
+      return fail_with("Error: overflow")
+   }
+   else if name == "sinh" then return sinh_val(x)
+   else if name == "cosh" then return cosh_val(x)
+   else if name == "tanh" then return tanh_val(x)
+   else if name == "asinh" then return asinh_val(x)
+   else if name == "acosh" then return acosh_val(x)
+   else if name == "atanh" then return atanh_val(x)
+   else if name == "floor" then return floor_val(x)
+   else if name == "ceil" then return ceil_val(x)
+   else if name == "round" then return round_val(x)
+   return fail_with("Error: syntax")
+end
+
+procedure format_result(x)
+   if x = 0.0 then return "0"
+   return string(x)
+end

@@ -1,0 +1,13 @@
+{
+  "config": {"mode":"standard","levels":[1,2,3,4,5,6,7,8],"repeats":10,"size":10000,"seed":1500},
+  "matrix":[
+    {"id":"c-gcc","language":"c","kind":"reference","compiler":"gcc","build":["gcc","-O2","calc.c","-o","calc","-lm"],"run":["./calc"]},
+    {"id":"c-clang","language":"c","kind":"reference","compiler":"clang","build":["clang","-O2","calc.c","-o","calc","-lm"],"run":["./calc"]},
+    {"id":"cpython","language":"python","kind":"reference","runtime":"python3","run":["python3","calc.py"]},
+    {"id":"pypy","language":"python","kind":"reference","runtime":"pypy3","run":["pypy3","calc.py"],"profile":{"group":"jit"}},
+    {"id":"node","language":"javascript","kind":"reference","runtime":"node","run":["node","calc.js"]},
+    {"id":"bun","language":"javascript","kind":"reference","runtime":"bun","run":["bun","calc.js"]},
+    {"id":"deno","language":"javascript","kind":"reference","runtime":"deno","run":["deno","run","calc.js"]},
+    {"id":"openjdk","language":"java","kind":"reference","runtime":"java","compiler":"javac","build":["javac","Calc.java"],"run":["java","-cp",".","Calc"]}
+  ]
+}

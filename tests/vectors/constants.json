@@ -1,0 +1,9 @@
+[
+  { "id": "const-pi", "expr": "pi", "expected": 3.141592653589793 },
+  { "id": "const-e", "expr": "e", "expected": 2.718281828459045 },
+  { "id": "const-tau", "expr": "tau", "expected": 6.283185307179586 },
+  { "id": "const-phi", "expr": "phi", "expected": 1.618033988749895 },
+  { "id": "const-pi-mul", "expr": "pi * 2", "expected": 6.283185307179586 },
+  { "id": "const-e-pow", "expr": "e^2", "expected": 7.38905609893065 },
+  { "id": "const-tau-2pi", "expr": "tau - 2pi", "expected": 0 }
+]

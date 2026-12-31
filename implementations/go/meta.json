@@ -1,0 +1,143 @@
+{
+  "schema_version": "1.0.0",
+  "language": "Go",
+  "slug": "go",
+  "implementation_version": "1.0.0",
+  "source": "calc.go",
+  "source_files": [
+    "calc.go",
+    "go.mod"
+  ],
+  "run": [
+    [
+      "./calc.exe"
+    ],
+    [
+      "./calc"
+    ]
+  ],
+  "build": [
+    [
+      "go",
+      "build",
+      "-o",
+      "calc.exe",
+      "calc.go"
+    ],
+    [
+      "go",
+      "build",
+      "-o",
+      "calc",
+      "calc.go"
+    ]
+  ],
+  "toolchain": [
+    "go"
+  ],
+  "status": "done",
+  "supported": [
+    "arithmetic",
+    "precedence",
+    "implicit",
+    "postfix",
+    "functions",
+    "trigonometry",
+    "constants",
+    "errors",
+    "ans"
+  ],
+  "features": {
+    "arithmetic": true,
+    "precedence": true,
+    "parentheses": true,
+    "implicit_multiplication": true,
+    "postfix_factorial": true,
+    "postfix_percent": true,
+    "modulo": true,
+    "constants": true,
+    "sqrt": true,
+    "cbrt": true,
+    "abs": true,
+    "ln": true,
+    "log10": true,
+    "log2": true,
+    "exp": true,
+    "trig": true,
+    "inverse_trig": true,
+    "hyperbolic": true,
+    "inverse_hyperbolic": true,
+    "floor": true,
+    "ceil": true,
+    "round": true,
+    "degrees_radians": true,
+    "ans": true,
+    "error_handling": true,
+    "factorial": true,
+    "division_by_zero": true,
+    "syntax_errors": true,
+    "domain_errors": true,
+    "overflow_errors": true,
+    "complex_numbers": false,
+    "matrix_operations": false,
+    "unit_conversion": false,
+    "symbolic_math": false,
+    "arbitrary_precision": false
+  },
+  "feature_tiers": {
+    "mandatory": [
+      "arithmetic",
+      "precedence",
+      "parentheses",
+      "implicit_multiplication",
+      "postfix_factorial",
+      "postfix_percent",
+      "modulo",
+      "constants",
+      "sqrt",
+      "factorial",
+      "degrees_radians",
+      "ans",
+      "error_handling",
+      "division_by_zero",
+      "syntax_errors",
+      "domain_errors",
+      "overflow_errors"
+    ],
+    "optional": [
+      "cbrt",
+      "abs",
+      "ln",
+      "log10",
+      "log2",
+      "exp",
+      "trig",
+      "inverse_trig",
+      "hyperbolic",
+      "inverse_hyperbolic",
+      "floor",
+      "ceil",
+      "round",
+      "complex_numbers",
+      "matrix_operations",
+      "unit_conversion",
+      "symbolic_math",
+      "arbitrary_precision"
+    ]
+  },
+  "dependencies": [],
+  "compiler": {
+    "name": "go",
+    "version": null,
+    "kind": "compiler"
+  },
+  "license": "unspecified",
+  "description": "Go implementation of the Polycalc expression evaluator with a hand-written tokenizer and recursive-descent parser, using only the standard library.",
+  "notes": "",
+  "web": {
+    "browser": null,
+    "piston": "go",
+    "tio": "go",
+    "local": "go"
+  }
+}

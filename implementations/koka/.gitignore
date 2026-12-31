@@ -1,0 +1,8 @@
+build/
+.koka/
+*.exe
+*.dll
+*.obj
+probe*
+mini*
+build_log.txt

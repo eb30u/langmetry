@@ -1,0 +1,7 @@
+name = "polycalc"
+version = "1.0.0"
+target = "javascript"
+description = "Polycalc engineering calculator implemented in Gleam"
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"

@@ -1,0 +1,5 @@
+calc.exe
+*.exe
+*.o
+*.pdb
+build/

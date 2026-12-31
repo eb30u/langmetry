@@ -1,0 +1,19 @@
+[
+  { "id": "sin-0", "expr": "sin(0)", "expected": 0 },
+  { "id": "cos-0", "expr": "cos(0)", "expected": 1 },
+  { "id": "tan-0", "expr": "tan(0)", "expected": 0 },
+  { "id": "sin-pi-2", "expr": "sin(pi/2)", "expected": 1 },
+  { "id": "cos-pi", "expr": "cos(pi)", "expected": -1 },
+  { "id": "tan-pi-4", "expr": "tan(pi/4)", "expected": 1 },
+  { "id": "asin-1", "expr": "asin(1)", "expected": 1.5707963267948966 },
+  { "id": "acos-1", "expr": "acos(1)", "expected": 0 },
+  { "id": "atan-1", "expr": "atan(1)", "expected": 0.7853981633974483 },
+  { "id": "deg-sin-30", "expr": "sin(30)", "mode": "deg", "expected": 0.5 },
+  { "id": "deg-cos-60", "expr": "cos(60)", "mode": "deg", "expected": 0.5 },
+  { "id": "deg-tan-45", "expr": "tan(45)", "mode": "deg", "expected": 1 },
+  { "id": "deg-sin-90", "expr": "sin(90)", "mode": "deg", "expected": 1 },
+  { "id": "deg-asin", "expr": "asin(0.5)", "mode": "deg", "expected": 30 },
+  { "id": "deg-acos", "expr": "acos(0.5)", "mode": "deg", "expected": 60 },
+  { "id": "deg-atan", "expr": "atan(1)", "mode": "deg", "expected": 45 },
+  { "id": "rad-sin-90", "expr": "sin(90)", "expected": 0.8939966636005579 }
+]

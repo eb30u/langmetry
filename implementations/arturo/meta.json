@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0.0",
+  "language": "Arturo",
+  "slug": "arturo",
+  "implementation_version": "1.0.0",
+  "source": "calc.art",
+  "source_files": [
+    "calc.art",
+    "run.py"
+  ],
+  "run": [
+    [
+      "py",
+      "-3",
+      "run.py"
+    ]
+  ],
+  "build": null,
+  "toolchain": [
+    "py"
+  ],
+  "status": "done",
+  "supported": [
+    "arithmetic",
+    "precedence",
+    "implicit",
+    "postfix",
+    "functions",
+    "trigonometry",
+    "constants",
+    "errors",
+    "ans"
+  ],
+  "features": {
+    "arithmetic": true,
+    "precedence": true,
+    "parentheses": true,
+    "implicit_multiplication": true,
+    "postfix_factorial": true,
+    "postfix_percent": true,
+    "modulo": true,
+    "constants": true,
+    "sqrt": true,
+    "cbrt": true,
+    "abs": true,
+    "ln": true,
+    "log10": true,
+    "log2": true,
+    "exp": true,
+    "trig": true,
+    "inverse_trig": true,
+    "hyperbolic": true,
+    "inverse_hyperbolic": true,
+    "floor": true,
+    "ceil": true,
+    "round": true,
+    "degrees_radians": true,
+    "ans": true,
+    "error_handling": true,
+    "factorial": true,
+    "division_by_zero": true,
+    "syntax_errors": true,
+    "domain_errors": true,
+    "overflow_errors": true,
+    "complex_numbers": false,
+    "matrix_operations": false,
+    "unit_conversion": false,
+    "symbolic_math": false,
+    "arbitrary_precision": false
+  },
+  "feature_tiers": {
+    "mandatory": [
+      "arithmetic",
+      "precedence",
+      "parentheses",
+      "implicit_multiplication",
+      "postfix_factorial",
+      "postfix_percent",
+      "modulo",
+      "constants",
+      "sqrt",
+      "factorial",
+      "degrees_radians",
+      "ans",
+      "error_handling",
+      "division_by_zero",
+      "syntax_errors",
+      "domain_errors",
+      "overflow_errors"
+    ],
+    "optional": [
+      "cbrt",
+      "abs",
+      "ln",
+      "log10",
+      "log2",
+      "exp",
+      "trig",
+      "inverse_trig",
+      "hyperbolic",
+      "inverse_hyperbolic",
+      "floor",
+      "ceil",
+      "round",
+      "complex_numbers",
+      "matrix_operations",
+      "unit_conversion",
+      "symbolic_math",
+      "arbitrary_precision"
+    ]
+  },
+  "dependencies": [],
+  "compiler": {
+    "name": "Arturo",
+    "version": "0.11.1",
+    "kind": "interpreter"
+  },
+  "license": "unspecified",
+  "description": "Arturo independent tokenizer, recursive-descent parser and scientific calculator.",
+  "notes": "Arturo 0.11.1 Flat Rock (amd64/windows); thin Python launcher routes process I/O and exit code.",
+  "web": {
+    "browser": null,
+    "piston": null,
+    "tio": null,
+    "local": "arturo"
+  }
+}

@@ -1,0 +1,8 @@
+[
+  { "id": "ans-default", "expr": "ans", "expected": 0 },
+  { "id": "ans-value", "expr": "ans", "ans": 5, "expected": 5 },
+  { "id": "ans-plus", "expr": "ans + 2", "ans": 5, "expected": 7 },
+  { "id": "ans-square", "expr": "ans * ans", "ans": 3, "expected": 9 },
+  { "id": "ans-expr", "expr": "2 + ans", "ans": 10, "expected": 12 },
+  { "id": "ans-deg", "expr": "sin(ans)", "mode": "deg", "ans": 30, "expected": 0.5 }
+]

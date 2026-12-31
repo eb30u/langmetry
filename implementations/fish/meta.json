@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0.0",
+  "language": "Fish",
+  "slug": "fish",
+  "implementation_version": "1.0.0",
+  "source": "calc.fish",
+  "source_files": [
+    "calc.fish",
+    "primitive.c"
+  ],
+  "run": [
+    [
+      "fish",
+      "--no-config",
+      "calc.fish"
+    ]
+  ],
+  "build": [
+    [
+      "cc",
+      "-O2",
+      "primitive.c",
+      "-lm",
+      "-o",
+      "primitive"
+    ]
+  ],
+  "toolchain": [
+    "fish",
+    "cc"
+  ],
+  "status": "done",
+  "supported": [
+    "arithmetic",
+    "precedence",
+    "implicit",
+    "postfix",
+    "functions",
+    "trigonometry",
+    "constants",
+    "errors",
+    "ans"
+  ],
+  "features": {
+    "arithmetic": true,
+    "precedence": true,
+    "parentheses": true,
+    "implicit_multiplication": true,
+    "postfix_factorial": true,
+    "postfix_percent": true,
+    "modulo": true,
+    "constants": true,
+    "sqrt": true,
+    "cbrt": true,
+    "abs": true,
+    "ln": true,
+    "log10": true,
+    "log2": true,
+    "exp": true,
+    "trig": true,
+    "inverse_trig": true,
+    "hyperbolic": true,
+    "inverse_hyperbolic": true,
+    "floor": true,
+    "ceil": true,
+    "round": true,
+    "degrees_radians": true,
+    "ans": true,
+    "error_handling": true,
+    "factorial": true,
+    "division_by_zero": true,
+    "syntax_errors": true,
+    "domain_errors": true,
+    "overflow_errors": true,
+    "complex_numbers": false,
+    "matrix_operations": false,
+    "unit_conversion": false,
+    "symbolic_math": false,
+    "arbitrary_precision": false
+  },
+  "feature_tiers": {
+    "mandatory": [
+      "arithmetic",
+      "precedence",
+      "parentheses",
+      "implicit_multiplication",
+      "postfix_factorial",
+      "postfix_percent",
+      "modulo",
+      "constants",
+      "sqrt",
+      "factorial",
+      "degrees_radians",
+      "ans",
+      "error_handling",
+      "division_by_zero",
+      "syntax_errors",
+      "domain_errors",
+      "overflow_errors"
+    ],
+    "optional": [
+      "cbrt",
+      "abs",
+      "ln",
+      "log10",
+      "log2",
+      "exp",
+      "trig",
+      "inverse_trig",
+      "hyperbolic",
+      "inverse_hyperbolic",
+      "floor",
+      "ceil",
+      "round",
+      "complex_numbers",
+      "matrix_operations",
+      "unit_conversion",
+      "symbolic_math",
+      "arbitrary_precision"
+    ]
+  },
+  "dependencies": [],
+  "compiler": {
+    "name": "fish",
+    "version": "3.7.0",
+    "kind": "compiler"
+  },
+  "license": "unspecified",
+  "description": "Fish native expression parser and scientific calculator.",
+  "notes": "Fish 3.7 under Ubuntu/WSL. The shell implements the scanner, grammar, evaluation, state, angles, factorial and CLI protocol. A C math binding handles one binary64 primitive at a time because fish math limits large outputs. Requires libc and libm.",
+  "web": {
+    "browser": null,
+    "piston": null,
+    "tio": null,
+    "local": "fish"
+  }
+}

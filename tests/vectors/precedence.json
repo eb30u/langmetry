@@ -1,0 +1,16 @@
+[
+  { "id": "prec-mul-add", "expr": "2 + 3 * 4", "expected": 14 },
+  { "id": "prec-paren", "expr": "(2 + 3) * 4", "expected": 20 },
+  { "id": "pow-right-assoc", "expr": "2^3^2", "expected": 512 },
+  { "id": "unary-vs-pow", "expr": "-2^2", "expected": -4 },
+  { "id": "pow-negative-base", "expr": "(-2)^2", "expected": 4 },
+  { "id": "pow-negative-exp", "expr": "2^-3", "expected": 0.125 },
+  { "id": "zero-pow-zero", "expr": "0^0", "expected": 1 },
+  { "id": "sub-left-assoc", "expr": "10 - 3 - 2", "expected": 5 },
+  { "id": "div-left-assoc", "expr": "100 / 10 / 2", "expected": 5 },
+  { "id": "prec-mixed", "expr": "2 * 3 + 4 * 5", "expected": 26 },
+  { "id": "prec-pow-mul", "expr": "1 + 2 * 3 ^ 2", "expected": 19 },
+  { "id": "add-negative", "expr": "2 + -3", "expected": -1 },
+  { "id": "unary-plus", "expr": "+5", "expected": 5 },
+  { "id": "double-unary", "expr": "--3", "expected": 3 }
+]

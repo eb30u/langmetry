@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:polycalc:language:report:2.0",
+  "title": "Polycalc implementation comparison export",
+  "type": "object",
+  "required": ["plan", "results", "boards", "history", "weights", "scores"],
+  "properties": {
+    "plan": {
+      "type": "object",
+      "required": ["id", "started", "schema", "engine", "origin", "config", "host", "order", "inputs", "policy", "plugins", "workloads"],
+      "properties": {
+        "schema": {"const": "polycalc.language/2.0"},
+        "engine": {"enum": ["2.0.0", "2.0.1"]},
+        "origin": {"enum": ["measured", "synthetic"]},
+        "order": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "host": {"type": "object", "required": ["commit"]},
+        "config": {"type": "object", "required": ["mode","levels","seed","size","samples","maximum","repeats","warmup","timeout","precision","counters"]},
+        "workloads": {"type": "array", "items": {
+          "type": "object", "required": ["name","version","count","sha256","oracle"],
+          "properties": {"count": {"type":"integer","minimum":1}, "sha256":{"$ref":"#/$defs/hash"}, "oracle":{"$ref":"#/$defs/hash"}}
+        }}
+      }
+    },
+    "results": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"pattern":"^[a-z0-9][a-z0-9_-]*$"},
+      "additionalProperties": {
+        "type": "object", "required": ["record","metrics","status","warnings"],
+        "properties": {
+          "status":{"enum":["failed","incorrect","uncontrolled","indicative","controlled"]},
+          "warnings":{"type":"array","items":{"type":"string"}},
+          "record":{"type":"object","required":["slug","group","runs","builds","files","static","observations","versions","error"]},
+          "metrics":{"type":"object","additionalProperties":{"$ref":"#/$defs/metric"}}
+        }
+      }
+    },
+    "boards":{"type":"object","required":["all"]},
+    "history":{"type":"array"},
+    "weights":{"type":"object","additionalProperties":{"type":"number","exclusiveMinimum":0}},
+    "scores":{"type":"object","additionalProperties":{"type":"number"}}
+  },
+  "$defs":{
+    "hash":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "metric":{
+      "type":"object",
+      "oneOf":[
+        {"required":["status","raw","stats"],"properties":{"status":{"const":"ok"},"raw":{"type":"array","minItems":1,"items":{"type":"number"}},"stats":{"type":"object","required":["n","mean","ci95","p999","outliers"]}}},
+        {"required":["status","reason"],"properties":{"status":{"enum":["unavailable","unsupported"]},"reason":{"type":"string"}}}
+      ]
+    }
+  }
+}

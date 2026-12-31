@@ -1,0 +1,553 @@
+// Polycalc engineering calculator — dependency-free Civet implementation.
+// Compiles to plain JavaScript (calc.js) and runs on Node.js.
+
+const fs = require('fs')
+
+class CalcError extends Error {
+  constructor(kind) {
+    super(kind)
+    this.kind = kind
+  }
+}
+
+function fail(kind) {
+  throw new CalcError(kind)
+}
+
+const CONSTANTS = {
+  pi: Math.PI,
+  e: Math.E,
+  tau: 2 * Math.PI,
+  phi: (1 + Math.sqrt(5)) / 2
+}
+
+const FUNCTIONS = new Set([
+  'sqrt', 'cbrt', 'abs', 'ln', 'log', 'log2', 'exp',
+  'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
+  'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
+  'floor', 'ceil', 'round'
+])
+
+function isConstantName(name) {
+  return name === 'ans' || Object.prototype.hasOwnProperty.call(CONSTANTS, name)
+}
+
+// --- Tokenizer ---------------------------------------------------------------
+
+function isDigit(ch) {
+  return ch >= '0' && ch <= '9'
+}
+
+function isIdentStart(ch) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_'
+}
+
+function isIdentPart(ch) {
+  return isIdentStart(ch) || isDigit(ch)
+}
+
+function tokenize(input) {
+  const tokens = []
+  let i = 0
+  const n = input.length
+
+  while (i < n) {
+    const ch = input[i]
+
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n' || ch === '\f' || ch === '\v') {
+      i = i + 1
+      continue
+    }
+
+    if (isDigit(ch) || (ch === '.' && i + 1 < n && isDigit(input[i + 1]))) {
+      const start = i
+      while (i < n && isDigit(input[i])) {
+        i = i + 1
+      }
+      if (i < n && input[i] === '.') {
+        i = i + 1
+        while (i < n && isDigit(input[i])) {
+          i = i + 1
+        }
+      }
+      // Exponent starts only when e/E is followed by optional sign and a digit.
+      if (i < n && (input[i] === 'e' || input[i] === 'E')) {
+        let j = i + 1
+        if (j < n && (input[j] === '+' || input[j] === '-')) {
+          j = j + 1
+        }
+        if (j < n && isDigit(input[j])) {
+          i = j
+          while (i < n && isDigit(input[i])) {
+            i = i + 1
+          }
+        }
+      }
+      const text = input.slice(start, i)
+      const value = Number(text)
+      if (!Number.isFinite(value)) {
+        fail('overflow')
+      }
+      tokens.push({ type: 'number', value: value })
+      continue
+    }
+
+    if (isIdentStart(ch)) {
+      const start = i
+      i = i + 1
+      while (i < n && isIdentPart(input[i])) {
+        i = i + 1
+      }
+      tokens.push({ type: 'ident', value: input.slice(start, i) })
+      continue
+    }
+
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' ||
+        ch === '^' || ch === '!' || ch === '%' || ch === '(' || ch === ')') {
+      tokens.push({ type: ch, value: ch })
+      i = i + 1
+      continue
+    }
+
+    fail('syntax')
+  }
+
+  return tokens
+}
+
+// --- Evaluation helpers ------------------------------------------------------
+
+function checkFinite(value) {
+  if (!Number.isFinite(value)) {
+    fail('overflow')
+  }
+  return value
+}
+
+function factorial(x) {
+  if (!Number.isFinite(x)) {
+    fail('overflow')
+  }
+  if (x < 0 || !Number.isInteger(x)) {
+    fail('domain')
+  }
+  if (x > 170) {
+    fail('overflow')
+  }
+  let result = 1
+  for (let k = 2; k <= x; k = k + 1) {
+    result *= k
+    if (!Number.isFinite(result)) {
+      fail('overflow')
+    }
+  }
+  return result
+}
+
+function power(base, exponent) {
+  if (base === 0 && exponent < 0) {
+    fail('domain')
+  }
+  if (base < 0 && !Number.isInteger(exponent)) {
+    fail('domain')
+  }
+  return checkFinite(Math.pow(base, exponent))
+}
+
+function toRadians(x, deg) {
+  return deg ? x * Math.PI / 180 : x
+}
+
+function fromRadians(x, deg) {
+  return deg ? x * 180 / Math.PI : x
+}
+
+function callFunction(name, x, ctx) {
+  let result = 0
+
+  if (name === 'sqrt') {
+    if (x < 0) {
+      fail('domain')
+    }
+    result = Math.sqrt(x)
+  } else if (name === 'cbrt') {
+    result = Math.cbrt(x)
+  } else if (name === 'abs') {
+    result = Math.abs(x)
+  } else if (name === 'ln') {
+    if (x <= 0) {
+      fail('domain')
+    }
+    result = Math.log(x)
+  } else if (name === 'log') {
+    if (x <= 0) {
+      fail('domain')
+    }
+    result = Math.log10(x)
+  } else if (name === 'log2') {
+    if (x <= 0) {
+      fail('domain')
+    }
+    result = Math.log2(x)
+  } else if (name === 'exp') {
+    result = Math.exp(x)
+  } else if (name === 'sin') {
+    result = Math.sin(toRadians(x, ctx.deg))
+  } else if (name === 'cos') {
+    result = Math.cos(toRadians(x, ctx.deg))
+  } else if (name === 'tan') {
+    result = Math.tan(toRadians(x, ctx.deg))
+  } else if (name === 'asin') {
+    if (x < -1 || x > 1) {
+      fail('domain')
+    }
+    result = fromRadians(Math.asin(x), ctx.deg)
+  } else if (name === 'acos') {
+    if (x < -1 || x > 1) {
+      fail('domain')
+    }
+    result = fromRadians(Math.acos(x), ctx.deg)
+  } else if (name === 'atan') {
+    result = fromRadians(Math.atan(x), ctx.deg)
+  } else if (name === 'sinh') {
+    result = Math.sinh(x)
+  } else if (name === 'cosh') {
+    result = Math.cosh(x)
+  } else if (name === 'tanh') {
+    result = Math.tanh(x)
+  } else if (name === 'asinh') {
+    result = Math.asinh(x)
+  } else if (name === 'acosh') {
+    if (x < 1) {
+      fail('domain')
+    }
+    result = Math.acosh(x)
+  } else if (name === 'atanh') {
+    if (x <= -1 || x >= 1) {
+      fail('domain')
+    }
+    result = Math.atanh(x)
+  } else if (name === 'floor') {
+    result = Math.floor(x)
+  } else if (name === 'ceil') {
+    result = Math.ceil(x)
+  } else if (name === 'round') {
+    result = x >= 0 ? Math.floor(x + 0.5) : Math.ceil(x - 0.5)
+  } else {
+    fail('syntax')
+  }
+
+  return checkFinite(result)
+}
+
+// --- Parser / evaluator (recursive descent) ----------------------------------
+
+class Parser {
+  constructor(tokens, ctx) {
+    this.tokens = tokens
+    this.pos = 0
+    this.ctx = ctx
+  }
+
+  peek() {
+    return this.pos < this.tokens.length ? this.tokens[this.pos] : null
+  }
+
+  next() {
+    const tok = this.tokens[this.pos]
+    this.pos = this.pos + 1
+    return tok
+  }
+
+  parse() {
+    if (this.tokens.length === 0) {
+      fail('syntax')
+    }
+    const value = this.parseExpr()
+    if (this.pos < this.tokens.length) {
+      fail('syntax')
+    }
+    return checkFinite(value)
+  }
+
+  parseExpr() {
+    let value = this.parseTerm()
+    while (true) {
+      const tok = this.peek()
+      if (!tok || (tok.type !== '+' && tok.type !== '-')) {
+        break
+      }
+      this.next()
+      const rhs = this.parseTerm()
+      value = tok.type === '+' ? checkFinite(value + rhs) : checkFinite(value - rhs)
+    }
+    return value
+  }
+
+  isImplicitMultiplication(tok) {
+    const prev = this.pos > 0 ? this.tokens[this.pos - 1] : null
+    if (!prev) {
+      return false
+    }
+    const leftOk = prev.type === 'number' || prev.type === ')' ||
+      (prev.type === 'ident' && isConstantName(prev.value))
+    if (!leftOk) {
+      return false
+    }
+    return tok.type === '(' ||
+      (tok.type === 'ident' && (isConstantName(tok.value) || FUNCTIONS.has(tok.value)))
+  }
+
+  parseTerm() {
+    let value = this.parseUnary()
+    while (true) {
+      const tok = this.peek()
+      if (!tok) {
+        break
+      }
+
+      if (tok.type === '*' || tok.type === '/') {
+        this.next()
+        const rhs = this.parseUnary()
+        if (tok.type === '*') {
+          value = checkFinite(value * rhs)
+        } else {
+          if (rhs === 0) {
+            fail('division by zero')
+          }
+          value = checkFinite(value / rhs)
+        }
+      } else if (tok.type === 'ident' && tok.value === 'mod') {
+        this.next()
+        const rhs = this.parseUnary()
+        if (rhs === 0) {
+          fail('division by zero')
+        }
+        // JS remainder on floats is fmod (sign of the dividend).
+        value = checkFinite(value % rhs)
+      } else if (this.isImplicitMultiplication(tok)) {
+        const rhs = this.parseUnary()
+        value = checkFinite(value * rhs)
+      } else {
+        break
+      }
+    }
+    return value
+  }
+
+  parseUnary() {
+    const tok = this.peek()
+    if (tok && (tok.type === '+' || tok.type === '-')) {
+      this.next()
+      const value = this.parseUnary()
+      return tok.type === '-' ? checkFinite(-value) : value
+    }
+    return this.parsePower()
+  }
+
+  parsePower() {
+    const base = this.parsePostfix()
+    const tok = this.peek()
+    if (tok && tok.type === '^') {
+      this.next()
+      const exponent = this.parseUnary()
+      return power(base, exponent)
+    }
+    return base
+  }
+
+  parsePostfix() {
+    let value = this.parsePrimary()
+    while (true) {
+      const tok = this.peek()
+      if (!tok || (tok.type !== '!' && tok.type !== '%')) {
+        break
+      }
+      this.next()
+      if (tok.type === '!') {
+        value = factorial(value)
+      } else {
+        value = checkFinite(value / 100)
+      }
+    }
+    return value
+  }
+
+  parsePrimary() {
+    const tok = this.peek()
+    if (!tok) {
+      fail('syntax')
+    }
+
+    if (tok.type === 'number') {
+      this.next()
+      return tok.value
+    }
+
+    if (tok.type === '(') {
+      this.next()
+      const value = this.parseExpr()
+      const close = this.peek()
+      if (!close || close.type !== ')') {
+        fail('syntax')
+      }
+      this.next()
+      return value
+    }
+
+    if (tok.type === 'ident') {
+      const name = tok.value
+      if (isConstantName(name)) {
+        this.next()
+        return name === 'ans' ? checkFinite(this.ctx.ans) : CONSTANTS[name]
+      }
+      if (FUNCTIONS.has(name)) {
+        this.next()
+        const open = this.peek()
+        if (!open || open.type !== '(') {
+          fail('syntax')
+        }
+        this.next()
+        const arg = this.parseExpr()
+        const close = this.peek()
+        if (!close || close.type !== ')') {
+          fail('syntax')
+        }
+        this.next()
+        return callFunction(name, arg, this.ctx)
+      }
+      fail('syntax')
+    }
+
+    fail('syntax')
+  }
+}
+
+function evaluate(expr, ctx) {
+  const tokens = tokenize(expr)
+  const parser = new Parser(tokens, ctx)
+  return parser.parse()
+}
+
+function formatNumber(value) {
+  if (value === 0) {
+    return '0'
+  }
+  return String(value)
+}
+
+// --- CLI ---------------------------------------------------------------------
+
+function parseAnsValue(text) {
+  if (text.trim() === '') {
+    fail('syntax')
+  }
+  const value = Number(text)
+  if (Number.isNaN(value)) {
+    fail('syntax')
+  }
+  if (!Number.isFinite(value)) {
+    fail('overflow')
+  }
+  return value
+}
+
+function errorKind(err) {
+  return err instanceof CalcError ? err.kind : 'syntax'
+}
+
+function runStdin(ctx) {
+  let input = ''
+  try {
+    input = fs.readFileSync(0, 'utf8')
+  } catch (err) {
+    input = ''
+  }
+  const lines = input.split(/\r?\n/)
+  const out = []
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (line === '') {
+      break
+    }
+
+    if (line.startsWith('#')) {
+      const parts = line.slice(1).trim().split(/\s+/)
+      const directive = parts[0].toLowerCase()
+      if (directive === 'deg') {
+        ctx.deg = true
+      } else if (directive === 'rad') {
+        ctx.deg = false
+      } else if (directive === 'ans' && parts.length > 1) {
+        try {
+          ctx.ans = parseAnsValue(parts[1])
+        } catch (err) {
+          // Ignore invalid #ans directives.
+        }
+      }
+      continue
+    }
+
+    try {
+      const value = evaluate(line, ctx)
+      out.push(formatNumber(value))
+      ctx.ans = value
+    } catch (err) {
+      out.push('Error: ' + errorKind(err))
+    }
+  }
+
+  if (out.length > 0) {
+    process.stdout.write(out.join('\n') + '\n')
+  }
+}
+
+function main() {
+  const args = process.argv.slice(2)
+  const ctx = { deg: false, ans: 0 }
+  const positional = []
+
+  for (let i = 0; i < args.length; i = i + 1) {
+    const arg = args[i]
+    if (arg === '--deg') {
+      ctx.deg = true
+    } else if (arg === '--rad') {
+      ctx.deg = false
+    } else if (arg === '--ans') {
+      if (i + 1 >= args.length) {
+        process.stderr.write('Error: syntax\n')
+        return 1
+      }
+      i = i + 1
+      try {
+        ctx.ans = parseAnsValue(args[i])
+      } catch (err) {
+        process.stderr.write('Error: ' + errorKind(err) + '\n')
+        return 1
+      }
+    } else if (arg === '--help' || arg === '-h') {
+      process.stdout.write('Usage: node calc.js [--deg] [--rad] [--ans <number>] "<expr>"\n')
+      return 0
+    } else {
+      positional.push(arg)
+    }
+  }
+
+  if (positional.length === 0) {
+    runStdin(ctx)
+    return 0
+  }
+
+  const expr = positional.join(' ')
+  try {
+    const value = evaluate(expr, ctx)
+    process.stdout.write(formatNumber(value) + '\n')
+    return 0
+  } catch (err) {
+    process.stderr.write('Error: ' + errorKind(err) + '\n')
+    return 1
+  }
+}
+
+process.exitCode = main()

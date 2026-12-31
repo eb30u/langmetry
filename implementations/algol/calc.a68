@@ -1,0 +1,1053 @@
+BEGIN
+  # ------------------------------------------------------------------ #
+  # Polycalc - independent ALGOL 68 implementation (Algol 68 Genie)     #
+  # Hand-written tokenizer and recursive-descent parser/evaluator.      #
+  # ------------------------------------------------------------------ #
+
+  INT e_syntax = 1;
+  INT e_divzero = 2;
+  INT e_domain = 3;
+  INT e_overflow = 4;
+
+  INT err := 0;
+  REAL ans_val := 0.0;
+  BOOL deg_mode := FALSE;
+
+  INT tk_number = 1;
+  INT tk_num_overflow = 2;
+  INT tk_plus = 3;
+  INT tk_minus = 4;
+  INT tk_mul = 5;
+  INT tk_div = 6;
+  INT tk_pow = 7;
+  INT tk_lparen = 8;
+  INT tk_rparen = 9;
+  INT tk_bang = 10;
+  INT tk_percent = 11;
+  INT tk_eof = 12;
+  INT tk_mod = 20;
+  INT tk_ans = 21;
+  INT tk_pi = 22;
+  INT tk_e = 23;
+  INT tk_tau = 24;
+  INT tk_phi = 25;
+
+  INT fn_sqrt = 30;
+  INT fn_cbrt = 31;
+  INT fn_abs = 32;
+  INT fn_ln = 33;
+  INT fn_log = 34;
+  INT fn_log2 = 35;
+  INT fn_exp = 36;
+  INT fn_sin = 37;
+  INT fn_cos = 38;
+  INT fn_tan = 39;
+  INT fn_asin = 40;
+  INT fn_acos = 41;
+  INT fn_atan = 42;
+  INT fn_sinh = 43;
+  INT fn_cosh = 44;
+  INT fn_tanh = 45;
+  INT fn_asinh = 46;
+  INT fn_acosh = 47;
+  INT fn_atanh = 48;
+  INT fn_floor = 49;
+  INT fn_ceil = 50;
+  INT fn_round = 51;
+
+  REAL pi_val = 3.14159265358979323846264338327950288;
+  REAL e_val = 2.71828182845904523536028747135266250;
+  REAL tau_val = 6.28318530717958647692528676655900577;
+  REAL phi_val = 1.61803398874989484820458683436563812;
+  REAL deg2rad = 0.01745329251994329576923690768488613;
+  REAL rad2deg = 57.29577951308232087679815481410517033;
+  REAL ln2_val = 0.69314718055994530941723212145817657;
+
+  INT ntok := 0;
+  [1:8192] INT tkind;
+  [1:8192] REAL tval;
+  INT tpos := 1;
+
+  PROC fail = (INT k) VOID:
+    IF err = 0 THEN err := k FI;
+
+  PROC absr = (REAL x) REAL:
+    IF x < 0.0 THEN -x ELSE x FI;
+
+  PROC is_digit = (CHAR c) BOOL:
+    ABS c >= 48 AND ABS c <= 57;
+
+  PROC is_alpha = (CHAR c) BOOL:
+    (ABS c >= 97 AND ABS c <= 122) OR
+    (ABS c >= 65 AND ABS c <= 90) OR ABS c = 95;
+
+  PROC is_alnum = (CHAR c) BOOL:
+    is_alpha(c) OR is_digit(c);
+
+  PROC is_ws = (CHAR c) BOOL:
+    ABS c = 32 OR ABS c = 9 OR ABS c = 10 OR ABS c = 13 OR
+    ABS c = 12 OR ABS c = 11;
+
+  PROC at = (STRING s, INT i) CHAR:
+    IF i >= 1 AND i <= UPB s THEN s[i] ELSE REPR 0 FI;
+
+  PROC lower_char = (CHAR c) CHAR:
+    IF ABS c >= 65 AND ABS c <= 90 THEN REPR (ABS c + 32) ELSE c FI;
+
+  PROC trim = (STRING s) STRING:
+  BEGIN
+    INT l := 1;
+    INT r := UPB s;
+    STRING res := "";
+    WHILE l <= r AND is_ws(at(s, l)) DO l +:= 1 OD;
+    WHILE r >= l AND is_ws(at(s, r)) DO r -:= 1 OD;
+    IF l <= r THEN res := s[l:r] FI;
+    res
+  END;
+
+  # Safe arithmetic: a68g aborts on infinite/NaN REAL results. #
+  PROC sadd = (REAL a, b) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF b > 0.0 THEN
+      IF a > maxreal - b THEN fail(e_overflow); 0.0 ELSE a + b FI
+    ELIF b < 0.0 THEN
+      IF a < -maxreal - b THEN fail(e_overflow); 0.0 ELSE a + b FI
+    ELSE a FI
+  END;
+
+  PROC ssub = (REAL a, b) REAL:
+    sadd(a, -b);
+
+  PROC smul = (REAL a, b) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF a = 0.0 OR b = 0.0 THEN 0.0
+    ELSE
+      REAL aa := absr(a);
+      REAL bb := absr(b);
+      REAL r := 0.0;
+      IF bb >= 1.0 THEN
+        IF aa > maxreal / bb THEN
+          fail(e_overflow)
+        ELSE
+          r := aa * bb
+        FI
+      ELSE
+        r := aa * bb
+      FI;
+      IF (a < 0.0) /= (b < 0.0) THEN -r ELSE r FI
+    FI
+  END;
+
+  PROC sdiv = (REAL a, b) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF b = 0.0 THEN fail(e_divzero); 0.0
+    ELIF a = 0.0 THEN 0.0
+    ELSE
+      REAL aa := absr(a);
+      REAL bb := absr(b);
+      REAL r := 0.0;
+      IF bb < 1.0 THEN
+        IF aa > maxreal * bb THEN
+          fail(e_overflow)
+        ELSE
+          r := aa / bb
+        FI
+      ELSE
+        r := aa / bb
+      FI;
+      IF (a < 0.0) /= (b < 0.0) THEN -r ELSE r FI
+    FI
+  END;
+
+  # fmod with sign of dividend, implemented by binary long division. #
+  PROC sfmod = (REAL a, b) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF b = 0.0 THEN fail(e_divzero); 0.0
+    ELIF a = 0.0 THEN 0.0
+    ELSE
+      REAL x := absr(a);
+      REAL y := absr(b);
+      REAL t := y;
+      REAL res := 0.0;
+      IF x < y THEN
+        res := x
+      ELSE
+        WHILE t <= x / 2.0 DO t := t * 2.0 OD;
+        WHILE t >= y DO
+          IF x >= t THEN x := x - t FI;
+          t := t / 2.0
+        OD;
+        res := x
+      FI;
+      IF a < 0.0 THEN -res ELSE res FI
+    FI
+  END;
+
+  PROC factorial = (REAL x) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF x < 0.0 THEN fail(e_domain); 0.0
+    ELIF x > 170.0 THEN
+      IF x >= 4503599627370496.0 THEN
+        fail(e_overflow)
+      ELIF x /= ENTIER x THEN
+        fail(e_domain)
+      ELSE
+        fail(e_overflow)
+      FI;
+      0.0
+    ELSE
+      INT n := ENTIER x;
+      IF x /= n THEN
+        fail(e_domain);
+        0.0
+      ELSE
+        REAL r := 1.0;
+        FOR k FROM 2 TO n DO r := r * k OD;
+        r
+      FI
+    FI
+  END;
+
+  PROC pow_positive = (REAL x, y) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF x = 1.0 THEN 1.0
+    ELSE
+      REAL lx := ln(x);
+      REAL t := 0.0;
+      REAL res := 0.0;
+      IF lx = 0.0 THEN
+        res := 1.0
+      ELSE
+        REAL ay := absr(y);
+        REAL al := absr(lx);
+        IF ay > 1000.0 / al THEN
+          IF (y < 0.0) /= (lx < 0.0) THEN
+            res := 0.0
+          ELSE
+            fail(e_overflow);
+            res := 0.0
+          FI
+        ELSE
+          t := y * lx;
+          IF t > 709.78 THEN
+            fail(e_overflow);
+            res := 0.0
+          ELIF t < -700.0 THEN
+            res := 0.0
+          ELSE
+            res := exp(t)
+          FI
+        FI
+      FI;
+      res
+    FI
+  END;
+
+  PROC spow = (REAL base, exponent) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF exponent = 0.0 THEN 1.0
+    ELIF base = 0.0 THEN
+      IF exponent < 0.0 THEN fail(e_domain); 0.0 ELSE 0.0 FI
+    ELIF base < 0.0 THEN
+      BOOL is_int := TRUE;
+      IF exponent > -4503599627370496.0 AND
+         exponent < 4503599627370496.0 THEN
+        is_int := (exponent = ENTIER exponent)
+      FI;
+      IF NOT is_int THEN
+        fail(e_domain);
+        0.0
+      ELSE
+        BOOL odd := FALSE;
+        IF exponent > -4503599627370496.0 AND
+           exponent < 4503599627370496.0 THEN
+          INT ei := ENTIER exponent;
+          odd := (ABS ei MOD 2) /= 0
+        FI;
+        REAL mag := pow_positive(absr(base), exponent);
+        IF err /= 0 THEN 0.0
+        ELIF odd THEN -mag
+        ELSE mag
+        FI
+      FI
+    ELSE
+      pow_positive(base, exponent)
+    FI
+  END;
+
+  PROC safe_sqrt = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x < 0.0 THEN fail(e_domain); 0.0
+    ELSE sqrt(x) FI;
+
+  PROC safe_ln = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x <= 0.0 THEN fail(e_domain); 0.0
+    ELSE ln(x) FI;
+
+  PROC safe_log = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x <= 0.0 THEN fail(e_domain); 0.0
+    ELSE log(x) FI;
+
+  PROC safe_log2 = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x <= 0.0 THEN fail(e_domain); 0.0
+    ELSE ln(x) / ln2_val FI;
+
+  PROC safe_exp = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x > 709.78 THEN fail(e_overflow); 0.0
+    ELIF x < -700.0 THEN 0.0
+    ELSE exp(x) FI;
+
+  PROC safe_sin = (REAL x) REAL:
+  BEGIN
+    REAL r := x;
+    IF deg_mode THEN r := x * deg2rad FI;
+    IF err /= 0 THEN 0.0 ELSE sin(r) FI
+  END;
+
+  PROC safe_cos = (REAL x) REAL:
+  BEGIN
+    REAL r := x;
+    IF deg_mode THEN r := x * deg2rad FI;
+    IF err /= 0 THEN 0.0 ELSE cos(r) FI
+  END;
+
+  PROC safe_tan = (REAL x) REAL:
+  BEGIN
+    REAL r := x;
+    IF deg_mode THEN r := x * deg2rad FI;
+    IF err /= 0 THEN 0.0 ELSE tan(r) FI
+  END;
+
+  PROC safe_asin = (REAL x) REAL:
+  BEGIN
+    REAL r := 0.0;
+    IF err /= 0 THEN 0.0
+    ELIF x < -1.0 OR x > 1.0 THEN fail(e_domain); 0.0
+    ELSE
+      r := asin(x);
+      IF deg_mode THEN r := r * rad2deg FI;
+      r
+    FI
+  END;
+
+  PROC safe_acos = (REAL x) REAL:
+  BEGIN
+    REAL r := 0.0;
+    IF err /= 0 THEN 0.0
+    ELIF x < -1.0 OR x > 1.0 THEN fail(e_domain); 0.0
+    ELSE
+      r := acos(x);
+      IF deg_mode THEN r := r * rad2deg FI;
+      r
+    FI
+  END;
+
+  PROC safe_atan = (REAL x) REAL:
+  BEGIN
+    REAL r := 0.0;
+    IF err /= 0 THEN 0.0
+    ELSE
+      r := atan(x);
+      IF deg_mode THEN r := r * rad2deg FI;
+      r
+    FI
+  END;
+
+  PROC safe_sinh = (REAL x) REAL:
+  BEGIN
+    REAL ax := absr(x);
+    IF err /= 0 THEN 0.0
+    ELIF ax > 710.47 THEN fail(e_overflow); 0.0
+    ELIF ax > 700.0 THEN
+      REAL t := exp(ax - ln2_val);
+      IF x < 0.0 THEN -t ELSE t FI
+    ELSE
+      sinh(x)
+    FI
+  END;
+
+  PROC safe_cosh = (REAL x) REAL:
+  BEGIN
+    REAL ax := absr(x);
+    IF err /= 0 THEN 0.0
+    ELIF ax > 710.47 THEN fail(e_overflow); 0.0
+    ELIF ax > 700.0 THEN
+      exp(ax - ln2_val)
+    ELSE
+      cosh(x)
+    FI
+  END;
+
+  PROC safe_tanh = (REAL x) REAL:
+    IF err /= 0 THEN 0.0 ELSE tanh(x) FI;
+
+  PROC safe_asinh = (REAL x) REAL:
+    IF err /= 0 THEN 0.0 ELSE asinh(x) FI;
+
+  PROC safe_acosh = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x < 1.0 THEN fail(e_domain); 0.0
+    ELSE acosh(x) FI;
+
+  PROC safe_atanh = (REAL x) REAL:
+    IF err /= 0 THEN 0.0
+    ELIF x <= -1.0 OR x >= 1.0 THEN fail(e_domain); 0.0
+    ELSE atanh(x) FI;
+
+  PROC safe_floor = (REAL x) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF absr(x) >= 4503599627370496.0 THEN x
+    ELSE
+      REAL r := ENTIER x;
+      r
+    FI
+  END;
+
+  PROC safe_ceil = (REAL x) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF absr(x) >= 4503599627370496.0 THEN x
+    ELSE
+      REAL r := -ENTIER(-x);
+      r
+    FI
+  END;
+
+  PROC safe_round = (REAL x) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF absr(x) >= 4503599627370496.0 THEN x
+    ELIF x >= 0.0 THEN
+      REAL r := ENTIER(x + 0.5);
+      r
+    ELSE
+      REAL r := -ENTIER(-x + 0.5);
+      r
+    FI
+  END;
+
+  PROC call_func = (INT code, REAL x) REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF code = fn_sqrt THEN safe_sqrt(x)
+    ELIF code = fn_cbrt THEN cbrt(x)
+    ELIF code = fn_abs THEN absr(x)
+    ELIF code = fn_ln THEN safe_ln(x)
+    ELIF code = fn_log THEN safe_log(x)
+    ELIF code = fn_log2 THEN safe_log2(x)
+    ELIF code = fn_exp THEN safe_exp(x)
+    ELIF code = fn_sin THEN safe_sin(x)
+    ELIF code = fn_cos THEN safe_cos(x)
+    ELIF code = fn_tan THEN safe_tan(x)
+    ELIF code = fn_asin THEN safe_asin(x)
+    ELIF code = fn_acos THEN safe_acos(x)
+    ELIF code = fn_atan THEN safe_atan(x)
+    ELIF code = fn_sinh THEN safe_sinh(x)
+    ELIF code = fn_cosh THEN safe_cosh(x)
+    ELIF code = fn_tanh THEN safe_tanh(x)
+    ELIF code = fn_asinh THEN safe_asinh(x)
+    ELIF code = fn_acosh THEN safe_acosh(x)
+    ELIF code = fn_atanh THEN safe_atanh(x)
+    ELIF code = fn_floor THEN safe_floor(x)
+    ELIF code = fn_ceil THEN safe_ceil(x)
+    ELIF code = fn_round THEN safe_round(x)
+    ELSE fail(e_syntax); 0.0
+    FI
+  END;
+
+  PROC id_code = (STRING w) INT:
+    IF w = "mod" THEN tk_mod
+    ELIF w = "ans" THEN tk_ans
+    ELIF w = "pi" THEN tk_pi
+    ELIF w = "e" THEN tk_e
+    ELIF w = "tau" THEN tk_tau
+    ELIF w = "phi" THEN tk_phi
+    ELIF w = "sqrt" THEN fn_sqrt
+    ELIF w = "cbrt" THEN fn_cbrt
+    ELIF w = "abs" THEN fn_abs
+    ELIF w = "ln" THEN fn_ln
+    ELIF w = "log" THEN fn_log
+    ELIF w = "log2" THEN fn_log2
+    ELIF w = "exp" THEN fn_exp
+    ELIF w = "sin" THEN fn_sin
+    ELIF w = "cos" THEN fn_cos
+    ELIF w = "tan" THEN fn_tan
+    ELIF w = "asin" THEN fn_asin
+    ELIF w = "acos" THEN fn_acos
+    ELIF w = "atan" THEN fn_atan
+    ELIF w = "sinh" THEN fn_sinh
+    ELIF w = "cosh" THEN fn_cosh
+    ELIF w = "tanh" THEN fn_tanh
+    ELIF w = "asinh" THEN fn_asinh
+    ELIF w = "acosh" THEN fn_acosh
+    ELIF w = "atanh" THEN fn_atanh
+    ELIF w = "floor" THEN fn_floor
+    ELIF w = "ceil" THEN fn_ceil
+    ELIF w = "round" THEN fn_round
+    ELSE 0 FI;
+
+  PROC parse_decimal = (STRING s, INT l, INT r, REF INT pk) REAL:
+  BEGIN
+    pk := 0;
+    REAL result := 0.0;
+    INT i := l;
+    INT sign := 1;
+    IF i <= r AND (at(s, i) = "+" OR at(s, i) = "-") THEN
+      IF at(s, i) = "-" THEN sign := -1 FI;
+      i +:= 1
+    FI;
+    REAL m := 0.0;
+    INT frac := 0;
+    BOOL seen_dot := FALSE;
+    BOOL any_digit := FALSE;
+    WHILE i <= r AND is_digit(at(s, i)) DO
+      m := m * 10.0 + (ABS at(s, i) - 48);
+      any_digit := TRUE;
+      IF seen_dot THEN frac +:= 1 FI;
+      i +:= 1
+    OD;
+    IF i <= r AND at(s, i) = "." THEN
+      seen_dot := TRUE;
+      i +:= 1;
+      WHILE i <= r AND is_digit(at(s, i)) DO
+        m := m * 10.0 + (ABS at(s, i) - 48);
+        any_digit := TRUE;
+        frac +:= 1;
+        i +:= 1
+      OD
+    FI;
+    IF NOT any_digit THEN
+      pk := e_syntax
+    ELSE
+      INT exp10 := 0;
+      BOOL exp_ok := TRUE;
+      IF i <= r AND (at(s, i) = "e" OR at(s, i) = "E") THEN
+        i +:= 1;
+        INT esign := 1;
+        IF i <= r AND (at(s, i) = "+" OR at(s, i) = "-") THEN
+          IF at(s, i) = "-" THEN esign := -1 FI;
+          i +:= 1
+        FI;
+        BOOL any_exp := FALSE;
+        WHILE i <= r AND is_digit(at(s, i)) DO
+          any_exp := TRUE;
+          IF exp10 < 10000 THEN
+            exp10 := exp10 * 10 + (ABS at(s, i) - 48);
+            IF exp10 > 10000 THEN exp10 := 10000 FI
+          FI;
+          i +:= 1
+        OD;
+        IF NOT any_exp THEN
+          exp_ok := FALSE
+        ELSE
+          exp10 := esign * exp10
+        FI
+      FI;
+      IF NOT exp_ok THEN
+        pk := e_syntax
+      ELIF i <= r THEN
+        pk := e_syntax
+      ELSE
+        INT total := exp10 - frac;
+        REAL v := m;
+        IF v /= 0.0 THEN
+          IF total > 0 THEN
+            INT k := 0;
+            WHILE k < total AND pk = 0 DO
+              IF v > maxreal / 10.0 THEN
+                pk := e_overflow
+              ELSE
+                v := v * 10.0
+              FI;
+              k +:= 1
+            OD
+          ELIF total < 0 THEN
+            INT k := 0;
+            WHILE k < -total AND v /= 0.0 DO
+              v := v / 10.0;
+              k +:= 1
+            OD
+          FI
+        FI;
+        IF pk = 0 THEN
+          IF sign < 0 THEN result := -v ELSE result := v FI
+        FI
+      FI
+    FI;
+    result
+  END;
+
+  PROC add_tok = (INT k) VOID:
+  BEGIN
+    IF ntok >= 8192 THEN
+      fail(e_syntax)
+    ELSE
+      ntok +:= 1;
+      tkind[ntok] := k;
+      tval[ntok] := 0.0
+    FI
+  END;
+
+  PROC add_num = (INT k, REAL v) VOID:
+  BEGIN
+    IF ntok >= 8192 THEN
+      fail(e_syntax)
+    ELSE
+      ntok +:= 1;
+      tkind[ntok] := k;
+      tval[ntok] := v
+    FI
+  END;
+
+  PROC tokenize = (STRING s) VOID:
+  BEGIN
+    INT i := 1;
+    INT n := UPB s;
+    STRING w := "";
+    ntok := 0;
+    WHILE i <= n AND err = 0 DO
+      CHAR ch := at(s, i);
+      IF is_ws(ch) THEN
+        i +:= 1
+      ELIF is_digit(ch) OR
+           (ch = "." AND i + 1 <= n AND is_digit(at(s, i + 1))) THEN
+        INT num_start := i;
+        WHILE i <= n AND is_digit(at(s, i)) DO i +:= 1 OD;
+        IF i <= n AND at(s, i) = "." THEN
+          i +:= 1;
+          WHILE i <= n AND is_digit(at(s, i)) DO i +:= 1 OD
+        FI;
+        IF i <= n AND (at(s, i) = "e" OR at(s, i) = "E") THEN
+          INT j := i + 1;
+          IF j <= n AND (at(s, j) = "+" OR at(s, j) = "-") THEN j +:= 1 FI;
+          IF j <= n AND is_digit(at(s, j)) THEN
+            i := j + 1;
+            WHILE i <= n AND is_digit(at(s, i)) DO i +:= 1 OD
+          FI
+        FI;
+        INT perr := 0;
+        REAL v := parse_decimal(s, num_start, i - 1, perr);
+        IF perr = e_overflow THEN
+          add_num(tk_num_overflow, 0.0)
+        ELIF perr /= 0 THEN
+          fail(perr)
+        ELSE
+          add_num(tk_number, v)
+        FI
+      ELIF is_alpha(ch) THEN
+        INT id_start := i;
+        WHILE i <= n AND is_alnum(at(s, i)) DO i +:= 1 OD;
+        w := s[id_start:i - 1];
+        INT k := id_code(w);
+        IF k = 0 THEN
+          fail(e_syntax)
+        ELSE
+          add_tok(k)
+        FI
+      ELIF ch = "+" THEN
+        add_tok(tk_plus); i +:= 1
+      ELIF ch = "-" THEN
+        add_tok(tk_minus); i +:= 1
+      ELIF ch = "*" THEN
+        add_tok(tk_mul); i +:= 1
+      ELIF ch = "/" THEN
+        add_tok(tk_div); i +:= 1
+      ELIF ch = "^" THEN
+        add_tok(tk_pow); i +:= 1
+      ELIF ch = "(" THEN
+        add_tok(tk_lparen); i +:= 1
+      ELIF ch = ")" THEN
+        add_tok(tk_rparen); i +:= 1
+      ELIF ch = "!" THEN
+        add_tok(tk_bang); i +:= 1
+      ELIF ch = "%" THEN
+        add_tok(tk_percent); i +:= 1
+      ELSE
+        fail(e_syntax)
+      FI
+    OD;
+    IF err = 0 THEN add_tok(tk_eof) FI
+  END;
+
+  PROC skip_tok = VOID:
+    IF tpos < ntok THEN tpos +:= 1 FI;
+
+  MODE PF = PROC REAL;
+  PF parse_add;
+  PF parse_unary;
+
+  PROC parse_primary = REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELSE
+      INT k := tkind[tpos];
+      REAL result := 0.0;
+      IF k = tk_number THEN
+        result := tval[tpos];
+        skip_tok
+      ELIF k = tk_num_overflow THEN
+        fail(e_overflow)
+      ELIF k = tk_lparen THEN
+        skip_tok;
+        result := parse_add;
+        IF err = 0 THEN
+          IF tkind[tpos] = tk_rparen THEN
+            skip_tok
+          ELSE
+            fail(e_syntax)
+          FI
+        FI
+      ELIF k = tk_ans THEN
+        skip_tok;
+        result := ans_val
+      ELIF k = tk_pi THEN
+        skip_tok;
+        result := pi_val
+      ELIF k = tk_e THEN
+        skip_tok;
+        result := e_val
+      ELIF k = tk_tau THEN
+        skip_tok;
+        result := tau_val
+      ELIF k = tk_phi THEN
+        skip_tok;
+        result := phi_val
+      ELIF k >= fn_sqrt AND k <= fn_round THEN
+        skip_tok;
+        IF tkind[tpos] /= tk_lparen THEN
+          fail(e_syntax)
+        ELSE
+          skip_tok;
+          REAL arg := parse_add;
+          IF err = 0 THEN
+            IF tkind[tpos] = tk_rparen THEN
+              skip_tok;
+              result := call_func(k, arg)
+            ELSE
+              fail(e_syntax)
+            FI
+          FI
+        FI
+      ELSE
+        fail(e_syntax)
+      FI;
+      result
+    FI
+  END;
+
+  PROC parse_postfix = REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELSE
+      REAL value := parse_primary;
+      BOOL more := TRUE;
+      WHILE more AND err = 0 DO
+        IF tkind[tpos] = tk_bang THEN
+          skip_tok;
+          value := factorial(value)
+        ELIF tkind[tpos] = tk_percent THEN
+          skip_tok;
+          value := sdiv(value, 100.0)
+        ELSE
+          more := FALSE
+        FI
+      OD;
+      value
+    FI
+  END;
+
+  PROC parse_power = REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELSE
+      REAL base := parse_postfix;
+      IF err /= 0 THEN 0.0
+      ELIF tkind[tpos] = tk_pow THEN
+        skip_tok;
+        REAL exponent := parse_unary;
+        IF err /= 0 THEN 0.0 ELSE spow(base, exponent) FI
+      ELSE
+        base
+      FI
+    FI
+  END;
+
+  parse_unary := REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELIF tkind[tpos] = tk_plus THEN
+      skip_tok;
+      parse_unary
+    ELIF tkind[tpos] = tk_minus THEN
+      skip_tok;
+      REAL v := parse_unary;
+      IF err /= 0 THEN 0.0 ELSE -v FI
+    ELSE
+      parse_power
+    FI
+  END;
+
+  PROC parse_mul = REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELSE
+      REAL value := parse_unary;
+      BOOL more := TRUE;
+      REAL rhs := 0.0;
+      WHILE more AND err = 0 DO
+        INT k := tkind[tpos];
+        IF k = tk_mul THEN
+          skip_tok;
+          rhs := parse_unary;
+          value := smul(value, rhs)
+        ELIF k = tk_div THEN
+          skip_tok;
+          rhs := parse_unary;
+          value := sdiv(value, rhs)
+        ELIF k = tk_mod THEN
+          skip_tok;
+          rhs := parse_unary;
+          value := sfmod(value, rhs)
+        ELIF k = tk_lparen OR (k >= tk_ans AND k <= fn_round) THEN
+          rhs := parse_unary;
+          value := smul(value, rhs)
+        ELSE
+          more := FALSE
+        FI
+      OD;
+      value
+    FI
+  END;
+
+  parse_add := REAL:
+  BEGIN
+    IF err /= 0 THEN 0.0
+    ELSE
+      REAL value := parse_mul;
+      BOOL more := TRUE;
+      REAL rhs := 0.0;
+      WHILE more AND err = 0 DO
+        IF tkind[tpos] = tk_plus THEN
+          skip_tok;
+          rhs := parse_mul;
+          value := sadd(value, rhs)
+        ELIF tkind[tpos] = tk_minus THEN
+          skip_tok;
+          rhs := parse_mul;
+          value := ssub(value, rhs)
+        ELSE
+          more := FALSE
+        FI
+      OD;
+      value
+    FI
+  END;
+
+  PROC eval_expr = (STRING expr) REAL:
+  BEGIN
+    err := 0;
+    tokenize(expr);
+    IF err /= 0 THEN
+      0.0
+    ELSE
+      tpos := 1;
+      IF tkind[1] = tk_eof THEN
+        fail(e_syntax);
+        0.0
+      ELSE
+        REAL v := parse_add;
+        IF err = 0 AND tkind[tpos] /= tk_eof THEN
+          fail(e_syntax)
+        FI;
+        IF err /= 0 THEN 0.0 ELSE v FI
+      FI
+    FI
+  END;
+
+  PROC err_string = (INT k) STRING:
+  BEGIN
+    STRING s := "syntax";
+    IF k = e_divzero THEN
+      s := "division by zero"
+    ELIF k = e_domain THEN
+      s := "domain"
+    ELIF k = e_overflow THEN
+      s := "overflow"
+    FI;
+    s
+  END;
+
+  PROC print_number = (REAL x) VOID:
+  BEGIN
+    IF x = 0.0 THEN
+      print(("0", new line))
+    ELSE
+      BOOL neg := x < 0.0;
+      REAL a := x;
+      IF neg THEN a := -x FI;
+      INT exp10 := 0;
+      WHILE a >= 10.0 DO
+        a := a / 10.0;
+        exp10 +:= 1
+      OD;
+      WHILE a < 1.0 DO
+        a := a * 10.0;
+        exp10 -:= 1
+      OD;
+      STRING buf := "                                        ";
+      INT pos := 1;
+      IF neg THEN
+        buf[pos] := "-";
+        pos +:= 1
+      FI;
+      INT d := 0;
+      FOR i FROM 1 TO 17 DO
+        d := ENTIER a;
+        IF d > 9 THEN d := 9 FI;
+        IF d < 0 THEN d := 0 FI;
+        buf[pos] := REPR (48 + d);
+        pos +:= 1;
+        IF i = 1 THEN
+          buf[pos] := ".";
+          pos +:= 1
+        FI;
+        a := (a - d) * 10.0
+      OD;
+      buf[pos] := "e";
+      pos +:= 1;
+      IF exp10 < 0 THEN
+        buf[pos] := "-";
+        pos +:= 1;
+        exp10 := -exp10
+      ELSE
+        buf[pos] := "+";
+        pos +:= 1
+      FI;
+      INT e3 := exp10 MOD 1000;
+      buf[pos] := REPR (48 + (e3 OVER 100));
+      pos +:= 1;
+      buf[pos] := REPR (48 + ((e3 OVER 10) MOD 10));
+      pos +:= 1;
+      buf[pos] := REPR (48 + (e3 MOD 10));
+      pos +:= 1;
+      print((buf[1:pos - 1], new line))
+    FI
+  END;
+
+  PROC run_stdin = VOID:
+  BEGIN
+    BOOL done := FALSE;
+    WHILE NOT done AND NOT eof(standin) DO
+      STRING raw := readline;
+      STRING line := trim(raw);
+      IF UPB line = 0 THEN
+        done := TRUE
+      ELIF line[1] = "#" THEN
+        INT p := 1;
+        WHILE p <= UPB line AND NOT is_ws(at(line, p)) DO p +:= 1 OD;
+        STRING d := line[1:p - 1];
+        FOR j FROM 1 TO UPB d DO d[j] := lower_char(d[j]) OD;
+        IF d = "#deg" THEN
+          deg_mode := TRUE
+        ELIF d = "#rad" THEN
+          deg_mode := FALSE
+        ELIF d = "#ans" THEN
+          INT q := p;
+          WHILE q <= UPB line AND is_ws(at(line, q)) DO q +:= 1 OD;
+          IF q <= UPB line THEN
+            INT qe := q;
+            WHILE qe <= UPB line AND NOT is_ws(at(line, qe)) DO qe +:= 1 OD;
+            STRING tok := line[q:qe - 1];
+            INT pk := 0;
+            REAL av := parse_decimal(tok, 1, UPB tok, pk);
+            IF pk = 0 THEN ans_val := av FI
+          FI
+        FI
+      ELSE
+        REAL v := eval_expr(line);
+        IF err /= 0 THEN
+          print(("Error: ", err_string(err), new line))
+        ELSE
+          print_number(v);
+          ans_val := v
+        FI
+      FI
+    OD
+  END;
+
+  PROC run_main = VOID:
+  BEGIN
+    INT arg_start := 1;
+    BOOL found_script := FALSE;
+    WHILE arg_start <= argc AND NOT found_script DO
+      IF argv(arg_start) = "-script" THEN
+        found_script := TRUE
+      ELSE
+        arg_start +:= 1
+      FI
+    OD;
+    IF found_script THEN arg_start := arg_start + 2 ELSE arg_start := 1 FI;
+    STRING expr := "";
+    BOOL has_pos := FALSE;
+    BOOL help := FALSE;
+    INT i := arg_start;
+    WHILE i <= argc AND err = 0 AND NOT help DO
+      STRING a := argv(i);
+      IF a = "--deg" THEN
+        deg_mode := TRUE
+      ELIF a = "--rad" THEN
+        deg_mode := FALSE
+      ELIF a = "--ans" THEN
+        IF i + 1 > argc THEN
+          fail(e_syntax)
+        ELSE
+          i +:= 1;
+          STRING av := trim(argv(i));
+          INT pk := 0;
+          REAL v := parse_decimal(av, 1, UPB av, pk);
+          IF pk /= 0 THEN
+            fail(pk)
+          ELSE
+            ans_val := v
+          FI
+        FI
+      ELIF a = "--help" OR a = "-h" THEN
+        print(("Usage: a68g -script calc.a68 [--deg|--rad] [--ans N] <expr>", new line));
+        help := TRUE
+      ELSE
+        expr := expr + a + " ";
+        has_pos := TRUE
+      FI;
+      i +:= 1
+    OD;
+    IF NOT help THEN
+      IF err /= 0 THEN
+        put(stand error, ("Error: ", err_string(err), new line))
+      ELIF has_pos THEN
+        err := 0;
+        REAL v := eval_expr(expr);
+        IF err /= 0 THEN
+          put(stand error, ("Error: ", err_string(err), new line))
+        ELSE
+          print_number(v)
+        FI
+      ELSE
+        run_stdin
+      FI
+    FI
+  END;
+
+  run_main
+END
