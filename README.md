@@ -1,14 +1,47 @@
-# Langmetry
+![Langmetry — The science of programming languages.](website/langmetry/banner.svg)
 
-**The science of programming languages.**
+<p align="center">
+  <a href="implementations/"><strong>Browse the calculators</strong></a> ·
+  <a href="spec/SPEC.md">Read the specification</a> ·
+  <a href="PROJECT_STATUS.md">Explore the results</a>
+</p>
 
-Langmetry asks how the same engineering calculator behaves across languages and runtimes. Each implementation follows a [shared specification](spec/SPEC.md). Correctness tests check the answers. Separate experiments measure performance and record how much confidence each result warrants.
+## One calculator, 100 programming languages
 
-All **100 languages and two dialects** passed the saved correctness suite. The latest campaign has measurements for **63 languages and both dialects** on one Windows host. No result has been independently reproduced.
+What should `2^3^2` return? A calculator that reads the powers from the left gets `64`. Langmetry's specification groups them from the right, so every implementation must return **512**.
 
-- [Project status and language table](PROJECT_STATUS.md)
-- [Independent review guide](REVIEW_HANDOFF.md)
-- [Machine-readable evidence summary](registry/project-status.json)
-- [3D Atlas and benchmark reader screenshots](docs/TRANSIT_REVIEW.md)
+Langmetry uses thousands of checks like this to study how different languages solve the same problem. Once the answers agree, we can ask how much time and memory each implementation needs.
 
-This is a private review snapshot. The owner retains the frozen datasets, raw sessions and full offline website locally. Licensing and privacy decisions remain open. Older records use the name Polycalc.
+### Try it in Python
+
+From the repository root, run this with Python 3.12.
+
+```sh
+python implementations/python/calc.py "2^3^2"
+```
+
+Now try `-2^2` and `(-2)^2`. The first gives `-4`, the second `4`. Follow the same expression through the [Python](implementations/python/calc.py), [Rust](implementations/rust/calc.rs) and [Haskell](implementations/haskell/calc.hs) parsers, or browse the [shared test cases](tests/vectors/).
+
+## Language Atlas
+
+[![Language Atlas showing 147 registry entries grouped by toolchain and implementation status](docs/images/atlas-1440.png)](docs/TRANSIT_REVIEW.md)
+
+Each point represents one registry entry. Three orbits group the 102 implementations by toolchain. Two more show the 42 entries awaiting a runtime and the three still in planning. Distance between points has no bearing on performance or ancestry.
+
+[Atlas on mobile](docs/images/atlas-390.png) · [Benchmark Explorer](docs/images/scatter-1440.png) · [Side-by-side comparison](docs/images/comparison-1440.png)
+
+## What the measurements tell us
+
+**118,223 correctness checks passed** across 100 languages and two dialects. The V3.5.1 campaign recorded measurements for 65 of those implementations on one Windows host.
+
+Only **five** met the stability criteria for warm latency and **seven** for throughput. A single implementation can earn different grades for each metric. No result has been independently reproduced, and the measurements cannot establish a general language ranking.
+
+- [Language-by-language results](PROJECT_STATUS.md) explain missing measurements and failed sessions.
+- [Machine-readable results](registry/project-status.json) include medians, sample counts, grades and warnings.
+- [Study protocol](docs/v351/PRE_REGISTRATION_V351.md) describes how the experiments were planned.
+
+## About this snapshot
+
+The repository includes calculator sources, tests, benchmark engines and the [Atlas source](website/langmetry/). The full interactive reader requires a local data file that contains raw observations. The frozen datasets, private session logs and some build dependencies are excluded. See the [review handoff](REVIEW_HANDOFF.md) for provenance and omissions. Older records use the name *Polycalc*.
+
+No project-wide license has been granted. Check individual files and dependency notices before reuse.

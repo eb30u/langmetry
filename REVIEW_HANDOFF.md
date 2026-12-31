@@ -1,6 +1,8 @@
 # Langmetry independent review handoff
 
-**Private repository** [eb30u/langmetry](https://github.com/eb30u/langmetry) · `main`
+**Historical review record** · [eb30u/langmetry](https://github.com/eb30u/langmetry) · `main`
+
+The owner subsequently authorized public visibility for the reviewed repository. The private-review instructions below describe the original handoff at `757a0f0f67eb0dc2836ef65e2bd3f233daca7d9e`. Use that commit in place of `HEAD` for the historical comparison. The visibility change grants no additional license and excludes the local evidence listed below.
 
 **Reviewed content SHA** `389667cf9b44742d05795caca87f5746dd313367` ([immutable snapshot](https://github.com/eb30u/langmetry/tree/389667cf9b44742d05795caca87f5746dd313367)). The following commit adds only this handoff. Verify that relationship with `git diff --name-only 389667cf9b44742d05795caca87f5746dd313367 HEAD`. Use `git rev-parse HEAD` for the enclosing commit, whose hash depends on this file.
 
