@@ -1,0 +1,762 @@
+@font-face {
+  font-family: Space;
+  src: url(space.woff2) format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url(plex.woff2) format('woff2');
+  font-display: swap;
+}
+:root {
+  --paper: #f2f0e7;
+  --panel: #faf9f2;
+  --ink: #181b16;
+  --muted: #50574f;
+  --edge: #c6c8bf;
+  --faint: #e4e5db;
+  --accent: #466308;
+  --hot: #a44122;
+  --sea: #096d5c;
+  --mono: Plex, monospace;
+  --serif: Space, Arial, sans-serif;
+  --orbit0: #486709;
+  --orbit1: #075c57;
+  --orbit2: #774890;
+  --orbit3: #966339;
+  --orbit4: #bf341b;
+  --orbit5: #65635c;
+}
+[data-theme='dark'] {
+  --paper: #0c0e0d;
+  --panel: #141714;
+  --ink: #f0f0e9;
+  --muted: #afb3aa;
+  --edge: #343932;
+  --faint: #1d211d;
+  --accent: #d5fc73;
+  --hot: #ff9367;
+  --sea: #62ddbe;
+  --orbit0: #d5fc73;
+  --orbit1: #9bdfd3;
+  --orbit2: #f8ffd9;
+  --orbit3: #f1b176;
+  --orbit4: #ff7452;
+  --orbit5: #a6a9a1;
+}
+body {
+  font-family: Space, Arial, sans-serif;
+}
+.wrap {
+  width: min(92%, 1640px);
+}
+button,
+input,
+select,
+.primary,
+.strip i,
+dialog,
+.tag:before {
+  border-radius: 0;
+}
+.top {
+  min-height: 77px;
+}
+.brand {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -1.4px;
+}
+.brand img {
+  width: 41px;
+  height: 41px;
+}
+nav a {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+nav [aria-current]::after {
+  background: var(--accent);
+}
+#theme {
+  border: 0;
+  font: 25px/1 Arial;
+}
+h1,
+h2,
+.rail strong {
+  font-weight: 500;
+  letter-spacing: -0.062em;
+  line-height: 1.01;
+}
+h2 {
+  font-weight: 450;
+}
+.intro {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 16px;
+  padding: 64px 0 42px;
+  align-items: end;
+}
+.intro h1 {
+  grid-column: 1;
+  margin: 0;
+  font-size: clamp(48px, 5.8vw, 104px);
+}
+.intro p {
+  margin: 0;
+  font-size: 16px;
+}
+small {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+small i {
+  background: var(--accent);
+  border-radius: 0;
+  width: 8px;
+  height: 8px;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 43% 57%;
+  align-items: center;
+  min-height: clamp(620px, 76vh, 1040px);
+  padding: 24px 0;
+}
+.mission {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.mission a,
+.mission p {
+  pointer-events: auto;
+}
+.mission h1 {
+  font-size: clamp(54px, 5.74vw, 108px);
+  line-height: 0.98;
+  font-weight: 440;
+  letter-spacing: -0.077em;
+  margin: 32px 0;
+}
+.mission em {
+  font-style: normal;
+  color: var(--accent);
+  font-weight: 440;
+}
+.mission p {
+  font-size: clamp(16px, 1.25vw, 22px);
+  line-height: 1.5;
+  max-width: 34ch;
+}
+.primary {
+  background: var(--accent);
+  color: var(--paper);
+  margin: 14px 0 0;
+  gap: 41px;
+  font-size: 15px;
+  padding: 13px 18px;
+}
+.primary:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+.primary span {
+  font: 23px Arial;
+}
+.apparatus {
+  min-width: 0;
+}
+.controls,
+.modes,
+#key,
+.atlasHead,
+.refs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.controls {
+  border-block: 1px solid var(--edge);
+  gap: 0;
+  position: relative;
+  z-index: 2;
+}
+.controls select,
+.controls input,
+.controls button,
+#key button,
+.zoom button,
+#expand {
+  font: 12px var(--mono);
+  border: 0;
+  padding: 12px 10px;
+}
+.controls select {
+  width: 140px;
+  background: var(--paper);
+}
+.controls input {
+  width: 100%;
+  padding-left: 28px;
+}
+.locator {
+  position: relative;
+  flex: 1 1 147px;
+  max-width: 360px;
+  min-width: 0;
+}
+.locator:before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+.locator:after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 24px;
+  width: 6px;
+  border-top: 1px solid var(--ink);
+  transform: rotate(45deg);
+}
+#matches {
+  position: absolute;
+  top: 100%;
+  width: min(310px, 82vw);
+  background: var(--panel);
+  z-index: 5;
+  max-height: 45vh;
+  overflow: auto;
+}
+#matches button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+#matches span {
+  color: var(--muted);
+}
+.modes {
+  gap: 0;
+  margin-left: auto;
+}
+.modes button {
+  color: var(--muted);
+}
+.modes [aria-pressed='true'],
+#key [aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--faint);
+}
+.onlyModes > :not(.modes) {
+  display: none;
+}
+#sky {
+  height: clamp(458px, 60vh, 800px);
+  position: relative;
+  isolation: isolate;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--edge) 64%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 26px 26px;
+  background-position: center;
+}
+#sky:active {
+  cursor: grabbing;
+}
+#sky canvas,
+#annotations {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#annotations button {
+  position: absolute;
+  pointer-events: auto;
+  white-space: nowrap;
+  font: 12px var(--mono);
+  padding: 0;
+  height: 28px;
+  border: 0;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+}
+#annotations button:hover {
+  color: var(--accent);
+}
+.reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  font: 18px var(--mono);
+  transform: translate(-50%, -50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.zoom {
+  position: absolute;
+  right: 0;
+  bottom: 36px;
+  display: grid;
+  background: var(--paper);
+}
+.zoom button {
+  font-size: 20px;
+  width: 37px;
+  height: 36px;
+  line-height: 1;
+  padding: 0;
+  border: 1px solid var(--edge);
+}
+#position,
+#inspect {
+  position: absolute;
+  bottom: 7px;
+  font: 11px var(--mono);
+  padding: 6px;
+  background: var(--paper);
+  color: var(--muted);
+}
+#position {
+  right: 0;
+  pointer-events: none;
+}
+#inspect {
+  left: 0;
+  border: 0;
+  color: var(--accent);
+  max-width: 43%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#key {
+  border-top: 1px solid var(--edge);
+  justify-content: space-between;
+  gap: 0;
+}
+#key button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  padding-inline: 5px;
+  color: var(--muted);
+}
+#key b {
+  color: var(--ink);
+  font-weight: 400;
+}
+#key i {
+  width: 7px;
+  height: 7px;
+  background: var(--dot);
+  transform: rotate(45deg);
+}
+.orbit0 {
+  --dot: var(--orbit0);
+}
+.orbit1 {
+  --dot: var(--orbit1);
+}
+.orbit2 {
+  --dot: var(--orbit2);
+}
+.orbit3 {
+  --dot: var(--orbit3);
+}
+.orbit4 {
+  --dot: var(--orbit4);
+}
+.orbit5 {
+  --dot: var(--orbit5);
+}
+.rail div {
+  font: 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.rail strong {
+  font-size: clamp(38px, 3.9vw, 76px);
+}
+.guide {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.guide p {
+  max-width: 95ch;
+}
+.atlasHead {
+  justify-content: space-between;
+  padding: 18px 0;
+}
+.atlasHead h1 {
+  font-size: clamp(34px, 3.3vw, 60px);
+}
+[data-page='atlas'] #sky {
+  height: max(460px, calc(100svh - 275px));
+}
+.immersive header,
+.immersive footer,
+.immersive .guide {
+  display: none;
+}
+.immersive [data-page='atlas'] #sky {
+  height: max(420px, calc(100svh - 180px));
+}
+#timeline > div {
+  border-bottom: 1px solid var(--edge);
+  padding: 14px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+#timeline strong {
+  font-size: 26px;
+  min-width: 120px;
+  color: var(--accent);
+}
+#timeline button {
+  border: 0;
+  padding: 6px 10px;
+}
+dialog {
+  max-height: 88dvh;
+  width: min(94%, 770px);
+}
+dialog h2 {
+  font-size: clamp(36px, 4vw, 65px);
+  overflow-wrap: anywhere;
+}
+dialog form {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 3;
+}
+dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 35%) 1fr;
+  gap: 9px;
+  font-size: 15px;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+dt {
+  color: var(--muted);
+}
+.refs {
+  gap: 14px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.spread {
+  grid-template-columns: 3fr 5fr;
+}
+.spread h2 {
+  font-size: clamp(28px, 3vw, 56px);
+}
+.tools {
+  gap: 9px;
+}
+.tools select,
+.tools input,
+.tools button {
+  font-size: 14px;
+  padding: 9px;
+}
+.tools label {
+  flex-basis: 126px;
+}
+.legend button {
+  border-color: transparent;
+}
+.legend [aria-pressed='true'] {
+  border-color: var(--edge);
+}
+.tag {
+  font-size: 13px;
+}
+#pairs {
+  column-gap: 4%;
+}
+#pairs h2 {
+  font-size: 30px;
+}
+.pair {
+  font-size: 15px;
+}
+#graph {
+  overflow: auto;
+  max-height: 66vh;
+}
+#graph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 910px;
+}
+#graph [data-id] {
+  cursor: pointer;
+}
+#graph [data-id]:hover {
+  opacity: 0.7;
+}
+#toolchains {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4%;
+}
+#toolchains button {
+  font-size: 22px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  padding: 12px 0;
+}
+#toolchains span {
+  display: block;
+  font: 13px/1.6 var(--mono);
+  color: var(--muted);
+}
+.tools [hidden] {
+  display: none;
+}
+[data-page='overview'] .stage {
+  min-height: 0;
+}
+#view > * {
+  animation: appear 0.35s ease-out;
+}
+#graph:not(:empty) {
+  animation: appear 0.25s ease-out;
+}
+#graph svg.compact {
+  min-width: 0;
+}
+@media (max-width: 620px) {
+  .stage .apparatus {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .stage .controls {
+    border-bottom: 0;
+  }
+  .stage #sky {
+    height: 90vw;
+  }
+  .stage .mission h1 {
+    margin: 14px 0;
+  }
+  .stage .mission p {
+    margin: 12px 0;
+  }
+  .stage #key {
+    border: 0;
+  }
+  #annotations button {
+    font-size: 12px;
+  }
+  .intro p {
+    font-size: 14px;
+  }
+}
+#plot details[open] {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}
+#chartInfo {
+  font: 13px/1.6 var(--mono);
+  color: var(--muted);
+  padding: 12px 0;
+  min-height: 44px;
+}
+@media (max-width: 1100px) {
+  .stage {
+    grid-template-columns: 41% 59%;
+  }
+  .mission h1 {
+    font-size: 5.45vw;
+  }
+  .mission p {
+    max-width: 30ch;
+  }
+  .mission small {
+    font-size: 10px;
+  }
+  .controls select {
+    width: 123px;
+  }
+  .intro {
+    display: block;
+  }
+  .intro h1 {
+    margin: 16px 0;
+  }
+}
+@media (max-width: 880px) {
+  .stage {
+    display: block;
+  }
+  .mission h1 {
+    font-size: clamp(50px, 9vw, 78px);
+    margin: 20px 0;
+  }
+  .mission p {
+    max-width: 52ch;
+  }
+  .stage .apparatus {
+    margin-top: 28px;
+  }
+  #sky {
+    height: min(76vw, 540px);
+  }
+  .intro {
+    padding: 32px 0 20px;
+  }
+  .intro h1 {
+    font-size: clamp(38px, 8vw, 62px);
+  }
+  .top {
+    min-height: 0;
+  }
+  .atlasHead {
+    padding: 15px 0;
+  }
+  .atlasHead h1 {
+    font-size: 32px;
+  }
+}
+@media (max-width: 620px) {
+  .wrap {
+    width: 91%;
+  }
+  .mission h1 {
+    font-size: 12vw;
+    line-height: 0.97;
+  }
+  .mission p {
+    font-size: 15px;
+    max-width: 39ch;
+  }
+  .mission .primary {
+    margin: 0;
+    padding: 9px 14px;
+  }
+  .stage {
+    padding: 22px 0;
+  }
+  .stage .apparatus {
+    margin-top: 20px;
+  }
+  .brand {
+    font-size: 22px;
+  }
+  .brand img {
+    width: 33px;
+    height: 33px;
+  }
+  .controls select,
+  .controls input {
+    padding-block: 10px;
+    font-size: 12px;
+  }
+  .controls input {
+    min-height: 41px;
+  }
+  .controls select {
+    width: 36%;
+  }
+  #paradigm {
+    width: 36%;
+  }
+  .modes {
+    margin: 0;
+    flex: 1;
+    justify-content: space-around;
+    border-top: 1px solid var(--edge);
+  }
+  .modes button {
+    padding-inline: 8px;
+  }
+  .onlyModes .modes {
+    border: 0;
+  }
+  #sky {
+    height: 106vw;
+    max-height: 520px;
+  }
+  #key {
+    justify-content: flex-start;
+    column-gap: 8px;
+  }
+  #key button {
+    font-size: 10px;
+    padding: 10px 3px;
+  }
+  .rail div {
+    font-size: 10px;
+  }
+  .rail strong {
+    font-size: 34px;
+  }
+  .atlasHead h1 {
+    font-size: 27px;
+  }
+  #expand {
+    padding: 6px 0;
+    font-size: 11px;
+  }
+  #annotations button {
+    font-size: 11px;
+  }
+  .controls .locator {
+    flex-basis: 60%;
+  }
+  #position {
+    font-size: 10px;
+  }
+  [data-page='atlas'] #sky {
+    height: max(360px, calc(100svh - 367px));
+  }
+  .immersive [data-page='atlas'] #sky {
+    height: max(360px, calc(100svh - 250px));
+  }
+  .zoom {
+    bottom: 38px;
+  }
+  .zoom button {
+    width: 34px;
+  }
+  #pairs h2 {
+    font-size: 26px;
+  }
+  .tools label {
+    flex-basis: 42%;
+  }
+  .guide p {
+    font-size: 15px;
+  }
+}

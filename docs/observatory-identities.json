@@ -1,0 +1,14 @@
+{
+  "aliases": [
+    ["c-minus-minus", "c", "C--", "https://pldb.io/concepts/c--.html"],
+    ["fsharp", "f-sharp", "F#", "https://pldb.io/concepts/f-sharp.html"],
+    ["vbnet", "visual-basic-net", "Visual Basic .NET", "https://pldb.io/concepts/visual-basic.net.html"],
+    ["reasonml", "reason", "Reason", "https://pldb.io/concepts/reason.html"],
+    ["octave", "octave", "GNU Octave", "https://pldb.io/concepts/octave.html"]
+  ],
+  "excluded": [
+    ["c", "c", "C--", "The source describes C--. Use the c-minus-minus alias only."],
+    ["labview", "labview", "LabVIEW G", "Product and language scope need primary-source review."],
+    ["assembly", "x86-64-assembly", "X86-64 assembly", "Architecture-specific lead cannot supply a general Assembly history."]
+  ]
+}

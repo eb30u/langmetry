@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="670" viewBox="0 0 1080 670" font-family="Segoe UI, sans-serif" fill="#192837">
+<title>Evidence by metric across 102 implementations, v0.2-beta</title>
+<rect width="1080" height="670" fill="#f8f6ef"/>
+<text x="34" y="56" font-size="34" font-family="Georgia,serif">Evidence by metric</text>
+<text x="1046" y="52" text-anchor="end" font-size="16">LANGMETRY   /   102 IMPLEMENTATIONS</text>
+<circle cx="40" cy="98" r="6" fill="#168778"/><text x="54" y="104" font-size="17">Stable</text>
+<circle cx="174" cy="98" r="6" fill="#ec7046"/><text x="188" y="104" font-size="17">Experimental</text>
+<circle cx="381" cy="98" r="6" fill="#c29b39"/><text x="395" y="104" font-size="17">Insufficient Evidence</text>
+<circle cx="657" cy="98" r="6" fill="#a4afbd"/><text x="671" y="104" font-size="17">Unavailable</text>
+<circle cx="859" cy="98" r="6" fill="#8573b9"/><text x="873" y="104" font-size="17">Unsupported</text>
+<text x="34" y="151" font-size="17">Warm latency</text>
+<rect x="263" y="134" width="38.00" height="23" fill="#168778"><title>Stable · 5</title></rect>
+<text x="282.0" y="151" text-anchor="middle" fill="white" font-size="15">5</text>
+<rect x="301.0" y="134" width="448.40" height="23" fill="#ec7046"><title>Experimental · 59</title></rect>
+<text x="525.2" y="151" text-anchor="middle" fill="#111d2b" font-size="15">59</text>
+<rect x="749.4" y="134" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="757.0" y="134" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="151" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="188" font-size="17">Batch throughput</text>
+<rect x="263" y="171" width="53.20" height="23" fill="#168778"><title>Stable · 7</title></rect>
+<text x="289.6" y="188" text-anchor="middle" fill="white" font-size="15">7</text>
+<rect x="316.2" y="171" width="433.20" height="23" fill="#ec7046"><title>Experimental · 57</title></rect>
+<text x="532.8" y="188" text-anchor="middle" fill="#111d2b" font-size="15">57</text>
+<rect x="749.4" y="171" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="757.0" y="171" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="188" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="225" font-size="17">Persistent-process latency</text>
+<rect x="263" y="208" width="334.40" height="23" fill="#ec7046"><title>Experimental · 44</title></rect>
+<text x="430.2" y="225" text-anchor="middle" fill="#111d2b" font-size="15">44</text>
+<rect x="597.4" y="208" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="605.0" y="208" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="745.6" y="225" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<rect x="886.2" y="208" width="152.00" height="23" fill="#8573b9"><title>Unsupported · 20</title></rect>
+<text x="962.2" y="225" text-anchor="middle" fill="#111d2b" font-size="15">20</text>
+<text x="34" y="262" font-size="17">Cold startup</text>
+<rect x="263" y="245" width="494.00" height="23" fill="#c29b39"><title>Insufficient Evidence · 65</title></rect>
+<text x="510.0" y="262" text-anchor="middle" fill="#111d2b" font-size="15">65</text>
+<rect x="757.0" y="245" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="262" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="299" font-size="17">Protocol accuracy</text>
+<rect x="263" y="282" width="486.40" height="23" fill="#168778"><title>Stable · 64</title></rect>
+<text x="506.2" y="299" text-anchor="middle" fill="white" font-size="15">64</text>
+<rect x="749.4" y="282" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="757.0" y="282" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="299" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="336" font-size="17">Average memory</text>
+<rect x="263" y="319" width="494.00" height="23" fill="#ec7046"><title>Experimental · 65</title></rect>
+<text x="510.0" y="336" text-anchor="middle" fill="#111d2b" font-size="15">65</text>
+<rect x="757.0" y="319" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="336" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="373" font-size="17">Build time (clean)</text>
+<rect x="263" y="356" width="273.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 36</title></rect>
+<text x="399.79999999999995" y="373" text-anchor="middle" fill="#111d2b" font-size="15">36</text>
+<rect x="536.5999999999999" y="356" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="677.1999999999999" y="373" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<rect x="817.8" y="356" width="220.40" height="23" fill="#8573b9"><title>Unsupported · 29</title></rect>
+<text x="928.0" y="373" text-anchor="middle" fill="#111d2b" font-size="15">29</text>
+<text x="34" y="410" font-size="17">Complexity</text>
+<rect x="263" y="393" width="775.20" height="23" fill="#a4afbd"><title>Unavailable · 102</title></rect>
+<text x="650.5999999999999" y="410" text-anchor="middle" fill="#111d2b" font-size="15">102</text>
+<text x="34" y="447" font-size="17">Source size (core)</text>
+<rect x="263" y="430" width="486.40" height="23" fill="#168778"><title>Stable · 64</title></rect>
+<text x="506.2" y="447" text-anchor="middle" fill="white" font-size="15">64</text>
+<rect x="749.4" y="430" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="757.0" y="430" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="447" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="484" font-size="17">CPU usage</text>
+<rect x="263" y="467" width="494.00" height="23" fill="#ec7046"><title>Experimental · 65</title></rect>
+<text x="510.0" y="484" text-anchor="middle" fill="#111d2b" font-size="15">65</text>
+<rect x="757.0" y="467" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="484" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="521" font-size="17">Artifact size</text>
+<rect x="263" y="504" width="129.20" height="23" fill="#168778"><title>Stable · 17</title></rect>
+<text x="327.6" y="521" text-anchor="middle" fill="white" font-size="15">17</text>
+<rect x="392.2" y="504" width="7.60" height="23" fill="#ec7046"><title>Experimental · 1</title></rect>
+<rect x="399.8" y="504" width="418.00" height="23" fill="#a4afbd"><title>Unavailable · 55</title></rect>
+<text x="608.8" y="521" text-anchor="middle" fill="#111d2b" font-size="15">55</text>
+<rect x="817.8" y="504" width="220.40" height="23" fill="#8573b9"><title>Unsupported · 29</title></rect>
+<text x="928.0" y="521" text-anchor="middle" fill="#111d2b" font-size="15">29</text>
+<text x="34" y="558" font-size="17">Numerical accuracy</text>
+<rect x="263" y="541" width="486.40" height="23" fill="#168778"><title>Stable · 64</title></rect>
+<text x="506.2" y="558" text-anchor="middle" fill="white" font-size="15">64</text>
+<rect x="749.4" y="541" width="7.60" height="23" fill="#c29b39"><title>Insufficient Evidence · 1</title></rect>
+<rect x="757.0" y="541" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="558" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="595" font-size="17">Peak memory</text>
+<rect x="263" y="578" width="494.00" height="23" fill="#ec7046"><title>Experimental · 65</title></rect>
+<text x="510.0" y="595" text-anchor="middle" fill="#111d2b" font-size="15">65</text>
+<rect x="757.0" y="578" width="281.20" height="23" fill="#a4afbd"><title>Unavailable · 37</title></rect>
+<text x="897.6" y="595" text-anchor="middle" fill="#111d2b" font-size="15">37</text>
+<text x="34" y="642" font-size="16">v0.2-beta  /  Final validation · Each bar totals 102. Segments below four are unlabeled. Single Windows host.</text></svg>
