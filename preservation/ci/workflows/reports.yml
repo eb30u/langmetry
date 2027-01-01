@@ -1,0 +1,138 @@
+name: Reports
+
+# Regenerates correctness + benchmark results, benchmark reports and progress
+# files on a shared GitHub-hosted runner. Results produced here are CI/dev
+# indicative only: official measurements require dedicated, controlled hardware.
+# Nothing is committed automatically -- everything is uploaded as artifacts.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reports
+  cancel-in-progress: false
+
+jobs:
+  reports:
+    name: Generate correctness, benchmark and progress reports
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup toolchains
+        uses: ./.github/actions/setup-toolchains
+
+      - name: Prepare output directories
+        run: mkdir -p benchmarks/results benchmarks/reports
+
+      - name: Run correctness engine
+        id: correctness
+        continue-on-error: true
+        run: >-
+          python3 tests/engine.py
+          --all
+          --no-gallery
+          --random 50
+          --report benchmarks/results/correctness.json
+
+      - name: Run benchmarks (dev, quick, all languages)
+        run: >-
+          python3 benchmarks/runner/bench.py
+          --mode dev
+          --quick
+          --all
+
+      - name: Regenerate benchmark reports
+        run: python3 benchmarks/runner/report.py
+
+      - name: Update progress files
+        run: python3 scripts/update_progress.py
+
+      - name: Write run summary
+        if: always()
+        run: |
+          {
+            echo "## Polycalc reports run"
+            echo ""
+            echo "- Trigger: \`${{ github.event_name }}\`"
+            echo "- Correctness step: \`${{ steps.correctness.outcome }}\`"
+            echo "- Benchmarks: \`--mode dev --quick --all\` on a shared GitHub-hosted runner"
+            echo ""
+            echo "> **Note:** Measurements taken on shared CI runners are indicative only and vary with"
+            echo "> host load. Official benchmark numbers require dedicated, controlled hardware."
+            echo "> Nothing was committed; download the artifacts below instead."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload correctness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: correctness-report
+          path: benchmarks/results/correctness.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-results
+          path: benchmarks/results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload benchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-reports
+          path: benchmarks/reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Collect progress files changed by update_progress.py
+        if: always()
+        run: |
+          rm -rf artifacts/progress
+          mkdir -p artifacts/progress
+          {
+            git diff --name-only
+            git ls-files --others --exclude-standard
+          } | sort -u | while IFS= read -r path; do
+            case "$path" in
+              benchmarks/results/*|benchmarks/reports/*|artifacts/*) continue ;;
+            esac
+            if [ -f "$path" ]; then
+              mkdir -p "artifacts/progress/$(dirname "$path")"
+              cp "$path" "artifacts/progress/$path"
+            fi
+          done
+          echo "Progress/derived files captured:"
+          find artifacts/progress -type f | sort
+
+      - name: Upload progress files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: progress
+          path: artifacts/progress/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Fail if correctness tests failed
+        if: steps.correctness.outcome == 'failure'
+        run: |
+          echo "Correctness tests failed; see the correctness-report artifact and the job logs."
+          exit 1

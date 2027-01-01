@@ -1,0 +1,219 @@
+diff --git a/implementations/objective-c/build.sh b/implementations/objective-c/build.sh
+--- a/implementations/objective-c/build.sh
++++ b/implementations/objective-c/build.sh
+@@ -2,7 +2,7 @@
+ set -euo pipefail
+ 
+ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+-ROOT="$(cd "$DIR/../.." && pwd)"
++ROOT="${1:-$(cd "$DIR/../.." && pwd)}"
+ V="${POLYCALC_OBJC_OVERLAY:-$ROOT/.tools/v35/linux/usr}"
+ 
+ gcc -x objective-c -O2 \
+diff --git a/implementations/objective-c/build_wsl.py b/implementations/objective-c/build_wsl.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/objective-c/build_wsl.py
+@@ -0,0 +1,78 @@
++"""Host launcher to run Linux build.sh inside explicit WSL2 Ubuntu (B06 executes builds).
++
++Locates checkout root via markers on script/PATH ancestors so temp-sandbox copies do not
++rely on `HERE/../..` repo-relative layout. Never uses default docker-desktop WSL distro.
++"""
++from __future__ import annotations
++
++import os
++import pathlib
++import re
++import subprocess
++import sys
++
++ROOT_MARKER_REL = '.tools/v35/linux/usr/lib/x86_64-linux-gnu/libobjc.so.4'
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    try:
++        first = pathlib.Path(__file__).parent if script_dir is None else pathlib.Path(script_dir)
++        first = first.resolve()
++    except OSError:
++        first = pathlib.Path(os.path.abspath(str(first)))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            try:
++                starts.append(pathlib.Path(entry).resolve())
++            except OSError:
++                continue
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        cur = s
++        while True:
++            key = os.path.normcase(str(cur))
++            if key not in seen:
++                seen.add(key)
++                try:
++                    if (cur / marker).exists():
++                        return cur
++                except OSError:
++                    pass
++            if cur.parent == cur:
++                break
++            cur = cur.parent
++    return None
++
++
++def main() -> int:
++    here = pathlib.Path(__file__).resolve().parent
++    build_sh = here / "build.sh"
++    if not build_sh.is_file():
++        sys.stderr.write("Error: build.sh missing beside build_wsl.py\n")
++        return 1
++    root = find_project_root()
++    if root is None:
++        sys.stderr.write("Error: project root overlay not found via script/PATH ancestors\n")
++        return 1
++    wsl_sh = win_to_wsl_path(str(build_sh.resolve()))
++    wsl_root = win_to_wsl_path(str(root.resolve()))
++    cmd = ["wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env", *["LD_LIBRARY_PATH=" + win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib/x86_64-linux-gnu"))], "/bin/bash", wsl_sh, wsl_root]
++    proc = subprocess.run(cmd, cwd=str(here))
++    return proc.returncode
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/implementations/objective-c/meta.json b/implementations/objective-c/meta.json
+--- a/implementations/objective-c/meta.json
++++ b/implementations/objective-c/meta.json
+@@ -7,19 +7,15 @@
+   "source_files": [
+     "calc.m",
+     "build.sh",
+-    "run.sh"
++    "run.sh",
++    "run.py",
++    "build_wsl.py"
+   ],
+   "run": [
+-    [
+-      "bash",
+-      "run.sh"
+-    ]
++    ["py", "-3", "run.py"]
+   ],
+   "build": [
+-    [
+-      "bash",
+-      "build.sh"
+-    ]
++    ["py", "-3", "build_wsl.py"]
+   ],
+   "toolchain": [
+     "gcc"
+diff --git a/implementations/objective-c/run.py b/implementations/objective-c/run.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/objective-c/run.py
+@@ -0,0 +1,91 @@
++"""Sandbox-safe WSL2 Ubuntu runtime launcher (no compilation, no semantics change).
++
++Runs the calculator binary inside explicit WSL distro `Ubuntu` via `wsl.exe -d Ubuntu
++--exec` (never default `docker-desktop` and never native Windows execution of Linux ELF),
++with Linux-side LD_LIBRARY_PATH from project overlay discovered via script/PATH ancestors.
++"""
++from __future__ import annotations
++
++import os
++import pathlib
++import re
++import subprocess
++import sys
++
++
++ROOT_MARKER_REL = '.tools/v35/linux/usr/lib/x86_64-linux-gnu/libobjc.so.4'
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def _safe_resolve(p: pathlib.Path) -> pathlib.Path:
++    try:
++        return p.resolve()
++    except OSError:
++        return pathlib.Path(os.path.abspath(str(p)))
++
++
++def _ancestors(p: pathlib.Path):
++    cur = p
++    while True:
++        yield cur
++        parent = cur.parent
++        if parent == cur:
++            break
++        cur = parent
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    first = _safe_resolve(pathlib.Path(__file__).parent if script_dir is None else pathlib.Path(script_dir))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            starts.append(_safe_resolve(pathlib.Path(entry)))
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        for anc in _ancestors(s):
++            key = os.path.normcase(str(anc))
++            if key in seen:
++                continue
++            seen.add(key)
++            try:
++                if (anc / marker).exists():
++                    return anc
++            except OSError:
++                continue
++    return None
++
++
++def build_wsl_env_argv(linux_env, linux_argv) -> list[str]:
++    return ["wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env"] + [f"{k}={v}" for k, v in linux_env] + [str(x) for x in linux_argv]
++
++
++def main() -> int:
++    here = pathlib.Path(__file__).resolve().parent
++    exe = here / "calc"
++    if not exe.is_file():
++        sys.stderr.write("Error: syntax\n")
++        return 1
++    root = find_project_root()
++    if root is None:
++        sys.stderr.write("Error: project overlay root not found\n")
++        return 1
++    ld = win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib/x86_64-linux-gnu")) + ":" + win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib"))
++    linux_exe = win_to_wsl_path(str(exe.resolve()))
++    cmd = build_wsl_env_argv([("LD_LIBRARY_PATH", ld)], [linux_exe, *sys.argv[1:]])
++    proc = subprocess.run(cmd)
++    return proc.returncode
++
++
++if __name__ == "__main__":
++    sys.exit(main())

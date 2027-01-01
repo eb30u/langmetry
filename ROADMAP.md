@@ -1,0 +1,80 @@
+# Langmetry Roadmap and V3.6 Gate Dependencies
+
+This roadmap distinguishes **completed non-timing work**, **owner/review gates still open** and **prohibited/unscheduled items**. It contains no promised release dates. The long-term research goal (independent calculators across 1,500 languages, BRIEF §4) is **not** pursued by expanding the language count during V3.6 (`BRIEF` §5: do not expand toward 200 in this campaign).
+
+## Guiding invariants (all phases)
+
+- Preserve frozen collector `3.4.0`, language protocol `polycalc.language/3.1` and admission policy `3.5.0` (`docs/v3/METRIC_VALIDATION.md`); never edit or monkeypatch `benchmarks/v3/validation35.py` or weaken tolerances/checks. No `Benchmark V4` (`BRIEF` §19).
+- Frozen historical datasets and failed/orphan evidence are immutable. Preserve every attempt; never retry to chase preferred statuses or convert `Experimental` into `Stable`/`Verified` by selection.
+- Windows live REBOL remains quarantined. Never invoke bare `bash` on Windows. No automatic untrusted install scripts and no OS security/power/alias/network changes without owner authorization.
+- Only owner-approved commits freeze provenance. Workers never push or deploy without explicit owner permission. Public release of datasets, source bundles or binaries requires rights and privacy review (`docs/v36/LICENSING.md`).
+
+## Stage 0 — Current baseline and pre-freeze state (where V3.6 stands at E04 snapshot)
+
+**Done (non-timing only):**
+- Frozen collector `3.4.0` and policy `3.5.0` verified unchanged; 102 manifests valid; historical `registry/correctness-v35.json` `118,223` checks unchanged.
+- Default toolchain lock corrected to `system-only` only (20 tool entries, 0 archive installs, 44 disabled candidates); 65-test stdlib-only unit selection verified on clean checkout without `work/` or `.tools/`.
+- Outer guard `1.0.0` implemented and tested with 22 mocked tests — **not wired into any live runner**. Draft preregistration written — **not in force**.
+- Non-timing Windows recovery verified for Group A (11 uncommitted live-worktree slugs via C04/C04E/C04F/C04G) and Group B (4 original-manifest slugs via per-process PATH + `bash` functional pass with 1-ULP transcript difference) — detailed in `docs/v36/PORTABILITY.md`.
+- Sibilant C04I verified on staged Windows fixtures (fresh `node build.js` build + 1,159 exact transcript) and its patch is now applied to the live worktree with hash-identical staged files (uncommitted; `correctness-v35.json` hashes not yet updated). Staged `squirrel` C04H verified (1,159 exact on staged fixtures; live untouched).
+- D05B `check_beta35.py` source-mismatch root causes resolved analytically and empirically; portable `v0.1-beta` internal bundle validation separated from live source hashes and proven on LF, CRLF and current worktree layouts (`docs/v36/REPRODUCTION.md` §5.4).
+- E04 added narrow offline CI (`.github/workflows/offline-validation.yml`) and `CONTRIBUTING.md`, `CHANGELOG.md`, `ROADMAP.md`, `docs/QUICKSTART.md` and updated active `docs/ARCHITECTURE.md`. Dirty `CITATION.cff` and `README.md` updates were prepared as separate staged diffs for owner review rather than applied in place.
+
+**Why the tree is not yet clean-source reproducible:** `docs/v36/`, `tools/v36/`, `tests/v36/` and `runtimes/toolchains.lock.json` are **untracked** at current pre-freeze HEAD, Group A edits and other V3.6 file modifications are **uncommitted**, and `registry/correctness-v35.json` still stores pre-integration source/meta hashes for promoted files. A clean clone of current HEAD therefore lacks V3.6 guard/lock/docs and lacks Group A fixes.
+
+## Stage 1 — Gate 2 closure and owner provenance reconciliation (no timing)
+
+Owners and independent reviewers must complete before declaring engineering recovery closed:
+1. **Independent review (non-author reviewers):** review Group A live-worktree diffs, staged C04I `sibilant` patch (`node build.js`) and staged C04H `squirrel` packaging change, A02 `windows_profile.ps1` integration approach, and E03 registry reconciliation. Preserve reviewer independence (never self-approve implementation work).
+2. **Owner commit of V3.6 source/provenance files:** commit the guard, guard tests, toolchain lock/pins/catalog, protocol documents and accepted implementation repairs so a clean clone actually contains them. Resolve dirty shared files (`README.md`, `CITATION.cff`, `registry/*`, `tests/engine.py` — preserve owner edits) through explicit owner review; review/apply separately staged proposal diffs for `README.md` and `CITATION.cff` if desired (local handoff proposals, not applied changes).
+3. **Registry reconciliation (owner/E03 gate only, after review):** update `registry/correctness-v35.json` `meta_sha256`/`sources` only for promoted source versions whose untimed 1,159/1,160 acceptance passed, retaining `transcript_sha256` only where exact match was observed (true for Group A and C04I staged Sibilant on Windows; not claimed for `bash` 1-ULP MSYS run). Never rewrite historical `work/v35` evidence or frozen datasets.
+4. **Decisions on open blockers (no unapproved installs):**
+   - **Quarantined REBOL:** remains `Unavailable`/excluded on Windows unless owner separately authorizes a verified isolated non-interactive path.
+   - **Bash Windows cohort:** decide whether functional tolerance-pass with 1-ULP MSYS awk transcript divergence is reported as a distinct Windows Git-MSYS environment — never relabel transcript as exact and never pool with Linux/WSL2 Bash.
+   - **Squirrel C04H:** approve or reject putting `sq-double.exe` in `source_files` after reviewing third-party binary redistribution rights (`docs/v36/LICENSING.md`) and source-size/inventory metric impact; keep original evidence either way.
+   - **Toolchain provisioning without `.tools`:** document independent install paths/hashes for locally cached SDKs (AngelScript SDK/WinLibs matching ABI, BeanShell jar, Fantom/Euphoria/Octave runtimes, PureScript `spago`/`purs` offline cache, Sibilant `0.5.6` npm package, Nushell/Ring/Umka/Teal binaries). Keep default lock `system-only` until candidate promotion passes `docs/v36/TOOLCHAINS.md` checks.
+   - **WSL/Linux candidates:** run fresh isolated WSL2 builds and full untimed acceptance for B02 5 and B05 Linux 3 under exclusive heavy slot (B05 `build.sh` sandbox `REPO` paths and `modula-2` shared-overlay mutation need clean-checkout policy decisions first). Keep B03 C4 5 unverified until `libX11`/linker/pkg-config and **MoonScript missing Lua rocks (`argparse`, `lfs`, `lpeg`)** are provisioned via an owner-approved, hash-verified path. Re-measure platform status per environment, never promote from static ELF inspection.
+
+## Stage 2 — Gate 3 benchmark readiness (mandatory before any V3.6 measurement)
+
+All conditions in BRIEF Gate 3 and `docs/v36/REPRODUCTION.md` §7 must be satisfied together:
+1. **Frozen commit and pre-pinned ticket:** freeze commit tracks `docs/v36/REPRODUCTION.md`, `docs/v36/PREREGISTRATION.md` (moved from draft to in-force only by explicit Gate-3 owner approval recorded outside self-editing text), guard and lock files. Record exact SHA-256 of preregistration, protocol and frozen policy — noting `validation35.POLICY` hashes **raw worktree bytes** of `docs/v3/METRIC_VALIDATION.md` (historical `35f370…` came from a 1-CRLF mixed worktree; clean LF is `6f7b78af…` and pure CRLF is `af5ed234…`), so Gate-3 freeze must pin checkout EOL for that file (and for lock files) and pin the resulting uniform `POLICY` across all cohort hosts, never editing frozen `validation35.py`. Issue Gate-3 ticket verified against an **externally pre-pinned** `ticket_sha256` delivered via an independent trusted channel (hash pin is not a digital signature — never hardcode a self-generated expected hash in runner code).
+2. **Reviewed live integration wrapper (not a historical runner call):** a separately reviewed entrypoint must actually call `StageGuard`, `run_custodied_attempt`, `evaluate_env_snapshot`, `check_host_continuity`, `evaluate_session_gate`, `evaluate_persistent_capability`, `bind_cohort_to_variant` and `validate_cohort_consistency`, wrapping `runs.collect`/`runs.validate_record` with correct closure adapters (`docs/v36/REPRODUCTION.md` §7.5). Calling historical `runs.execute`, `campaign.py`, `screen.py` or stage scripts directly is **non-compliant** and remains prohibited. Never set `allow_platform_change=True`.
+3. **Predeclared pre-screen and cohort separation:** untimed screen in fresh isolated copies plus cross-process stdout byte-determinism adjudication (≥2, target 3 runs) before consuming timed slots; predeclared `expect_persistent`; non-degenerate pure-numeric `verified_versions` (resolve/normalize values such as `2.0b6` only via reviewed mapping with exact binary hashes) and binary SHA-256s. Separate cohorts and separate calibrations per host/OS/execution method/toolchain version set (Windows native, Git-MSYS sub-environment, WSL2, native Linux, container Linux — never pooled).
+4. **Host exclusivity, environment and policy gates:** suspend other campaign workers, builds, correctness runs, scans/indexing and heavy user processes. Collect fresh honest process/load/RAM snapshots for `evaluate_env_snapshot` (finite `COMPETING_CMD_RE` is only a secondary check and skips `allowed_pids`). Verify host continuity on start/resume; fresh per-stage calibration file plus per-session `science.calibration()` (`clock_ok=True`); ≤10% median 10-second load gate with at most one tracked settle. Review policy `env_allowlist` effects (`OMP_NUM_THREADS` etc. stripped — A01 thread-oversubscription risk) through owner-reviewed configuration, never ad-hoc bypass. Leave OS power/security settings unchanged.
+5. **Sandbox and rights boundary:** recognize `LocalSandbox`/`temporary-directory` isolates working directories only — not network, memory or filesystem security. Run untrusted toolchains in an approved offline VM/container with verified image digest when required (guard rejects VM/container labels on `temporary-directory`/`local-copy`). Resolve local rights/privacy approvals for any environment used.
+
+## Stage 3 — Gate 3 measurement campaign and Gate 4 review (BRIEF §13)
+
+Only after Stage 2 gates are recorded as satisfied by the owner:
+1. **Sequence (strictly sequential, no concurrent benchmarks):**
+   - Non-timing eligibility screen and deterministic-stdout pre-screen.
+   - Complete relevant untimed correctness (`1,159`/`1,160` and named language regressions).
+   - Freeze measurement protocol and configuration (`config(mode="standard", seed=1500)` with `samples=30`, `maximum=30`, `warmup=3`, `timeout=60` — never adaptive `precision > 0` early-stopping with mismatched `maximum`).
+   - Fresh environmental calibration on the measurement host (record its SHA-256; report `thermal unknown` honestly where thermal counters are unavailable — `thermal unknown` is not thermal clearance).
+   - **Five-language pilot** (predeclared roster and selection criteria), then **fifteen-language recovery stage** (predeclared roster), then **remaining eligible implementations** according to frozen stage definitions and stopping rules. Any intermediate panel beyond BRIEF's 5/15 stages must be explicitly predeclared in the frozen preregistration before timing.
+2. **Assigned stages, anti-retry and custody:**
+   - Immutable earliest `assigned_stage` and deterministic rotation offsets `0, 2, 4` (3 Standard sessions per slug in fresh processes/temp materializations, one slug per plan).
+   - Per-slug stop on any session gate failure (`failed_slugs` cohort-global across all remaining offsets/stages); no slot replacement, no `select_latest_per_offset`. Classify pre-existing rows fail-closed (`complete_valid` skip only if cohort/pins/sources match; orphan/raw-less/running rows preserved and blocked from auto-rerun per owner-confirmed policy — preregistration §11 item 6 records owner decision needed on raw-less burned slots).
+   - Custody before validation: exclusive `"xb"` write of raw JSON, SHA-256, then frozen validation; full untruncated validation error and traceback in private receipt. Unkeyed SHA-256 ledger/state hashes detect accidental tampering, not a local hash-recomputing writer — restrict single-writer ACL/ownership on state directory and anchor ledger heads externally if tamper resistance is required.
+   - Shared halt conditions (environment halt, clock/calibration failure in >1 distinct slug, any throttling event/warning, custody failure, host continuity mismatch, unresolved halt flag) persist to `halt_flag.json` in a **fresh V3.6 work directory** (never touching historical `work/v351/halt_flag.json`) and block all slots until a hash-verified operator release; only unstarted non-failed slots become runnable after release.
+3. **Grading and reporting (Gate 4):**
+   - Grade only through frozen policy 3.5.0 after outer cohort consistency passes; `publish=false` always. Metric statuses remain in frozen vocabulary; `Insufficient Evidence`, `Experimental`, `Invalid`, `Unavailable` and `Unsupported` reported with their reasons/warnings. Never rerun to replace failed slots or chase `Stable`.
+   - Acknowledge uncalibrated process-tree resource sampling (resource metrics `Experimental` at best, `polls >= 2` minimum), `thermal unknown` limitations and `ci`/`ci_low` unavailable (`null`) inferential CIs per frozen policy.
+
+## Stage 4 — Gate 5 release readiness and future research (after campaign evidence)
+
+1. **Independent final audit and owner Go / Conditional Go / No-Go:** non-author reviewers reconcile registry, datasets/projections and evidence; audit that zero statuses were self-promoted, zero historical rows deleted, and every claimed recovery traces to preserved hashes.
+2. **Rights, privacy and citation before any publication:**
+   - Obtain explicit owner redistribution/release authorization for any dataset bundle currently marked `LOCAL ONLY - PENDING RIGHTS AND USER RELEASE AUTHORIZATION` (both `v0.1-beta` and `v0.2-beta`). Never publish `work/` private logs, transcripts, host identifiers or user-profile paths.
+   - Resolve project-wide licensing with the owner (none granted today; workers do not choose licenses) and third-party toolchain/binary redistribution terms (D06 inventory). Add `.dockerignore` and packaging filters excluding `.tools/`, `.env/`, caches and private work directories before any container/source packaging.
+   - Citation metadata: owner supplies authoritative release tag/version and release date (and DOI if minted by an external archive service) — `CITATION.cff` intentionally leaves version/date/license unset until then (see separate staged proposal diff handed to the owner for review).
+   - Independent public push, tag creation or deployment only with explicit owner permission.
+3. **Second-operator / second-host reproduction (future milestone):** `Independently Reproduced` requires a **second independent operator and a different host** with linked, reviewed concordant evidence — not another run by the same operator on the same machine. Unverified platforms must complete their own untimed verification and Gate-3 cohorts first.
+4. **Long-term language expansion (outside V3.6):** adding new languages toward the long-term 1,500-language ambition resumes only after V3.6 recovery/release gates close and owner authorizes a new campaign; the separately researched large language catalog (`BRIEF` §16 notes a 2,000+ language catalog outside campaign scope) is not conflated with implemented calculators.
+
+## Status vocabulary cheat-sheet (for roadmap readers)
+
+- **Non-timing verified:** correctness/screen evidence only — says nothing about benchmark `Stable`/`Verified`.
+- **Frozen V3.5.1 status counts:** unchanged by V3.6 docs or staged fixes until a compliant future measurement campaign and owner-gated dataset update exist.
+- **Gate blocked:** reported as `BLOCKED` (missing owner approval, freeze commit, live guard integration or exclusive host) — never bypassed by running historical entrypoints and calling the output V3.6.

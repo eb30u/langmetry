@@ -1,0 +1,58 @@
+name: Correctness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: correctness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  correctness:
+    name: Cross-language correctness tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup toolchains
+        uses: ./.github/actions/setup-toolchains
+
+      - name: Validate implementation manifests
+        run: python3 scripts/validate_manifests.py
+
+      - name: Run correctness engine (all languages, 50 random cases)
+        run: |
+          mkdir -p benchmarks/results
+          python3 tests/engine.py --all --no-gallery --random 50 --report benchmarks/results/correctness.json
+
+      - name: Write run summary
+        if: always()
+        run: |
+          {
+            echo "### Correctness run"
+            echo ""
+            echo "- Command: \`tests/engine.py --all --no-gallery --random 50 --report benchmarks/results/correctness.json\`"
+            echo "- Status: \`${{ job.status }}\`"
+            echo "- Report artifact: \`correctness-report\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload correctness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: correctness-report
+          path: benchmarks/results/correctness.json
+          if-no-files-found: warn
+          retention-days: 14

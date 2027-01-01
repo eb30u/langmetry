@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polycalc · Implementation benchmarks</title>
+<style>
+:root{color-scheme:dark;font:16px/1.6 system-ui;background:#09131e;color:#edf5fe}
+body{max-width:68rem;margin:auto;padding:4vw}
+small,a,label,summary{color:#71e4cd}h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1}
+section,details{background:#112233;padding:1rem 1.4rem;margin:1.2rem 0;border-radius:12px}
+input,select,button{font:inherit;color:inherit;background:#081623;padding:.4rem;border:1px solid #48637b;border-radius:6px;max-width:100%;box-sizing:border-box}
+header{display:flex;gap:1rem;flex-wrap:wrap}label{display:grid;gap:.4rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}
+article{display:grid;grid-template-columns:minmax(8rem,1fr) 2fr;gap:1rem;padding:.8rem 0;border-bottom:1px solid #314457}
+meter{width:100%;display:block;accent-color:#71e4cd}p{color:#b7cbe0}#message{overflow-wrap:anywhere}
+</style>
+<small>POLYCALC / LANGUAGE BENCHMARKS</small>
+<h1>Implementation comparisons</h1>
+<p>Open a v2 report.json locally. This page does not upload data. Results describe individual implementations under the recorded conditions.</p>
+<label>Report file<input type="file" accept=".json" id="file"></label>
+<p id="message" role="status"></p>
+<main hidden id="view">
+<header><label>Group<select id="group"></select></label><label>Measurement<select id="metric"></select></label>
+<label>Compare by slug<input placeholder="python, rust" id="names"></label></header>
+<section><h2 id="title"></h2>
+<p>Observed means · 95% intervals where available · comparison against the first mean in the selected group. Descriptive order does not establish superiority.</p>
+<div id="chart"></div></section>
+<details><summary>Run conditions and checksums</summary><pre id="conditions"></pre></details>
+<details><summary>All selected records and validity</summary><pre id="records"></pre></details>
+<details><summary>Commit history and changes</summary><pre id="changes"></pre></details>
+<details><summary>Optional preference score</summary><pre id="scores"></pre></details>
+</main>
+<script>
+const $=id=>document.getElementById(id), fmt=n=>Number(n).toPrecision(6);
+let data=/*DATA*/null;
+const labels={warm_e2e_ms:'Warm launch to exit · ms',persistent_ms:'Persistent round trip · ms',throughput:'Batch · expressions/s',peak_rss:'Peak RSS · bytes',core_bytes:'Core source · bytes',accuracy:'Accuracy · fraction',growth_per_expression:'RSS change · bytes/expression',deployment_bytes:'Deployment · bytes',executable_bytes:'Executable · bytes'};
+function show(id,value){$(id).textContent=JSON.stringify(value,null,2)}
+function render(){
+ const g=$('group').value,k=$('metric').value;
+ const wanted=$('names').value.trim().split(/[,\s]+/).filter(Boolean);
+ const selected=name=>(!wanted.length||wanted.includes(name))&&(g==='all'||(data.results[name].group||data.results[name].record.group)===g);
+ const entries=data.boards[g][k].filter(x=>selected(x.name));
+ $('title').textContent=labels[k];
+ const chart=$('chart');chart.textContent=entries.length?'':'No eligible observations for this selection.';
+ const lo=Math.min(0,...entries.map(e=>e.mean)),hi=Math.max(0,...entries.map(e=>e.mean));
+ for(const e of entries){
+  const row=document.createElement('article'), name=document.createElement('strong'), value=document.createElement('div'), bar=document.createElement('meter');
+  name.textContent=e.name+' · '+data.results[e.name].status;
+  value.textContent=fmt(e.mean)+' · n='+e.n+' · '+(e.ci95?e.ci95.map(fmt).join(' – '):'CI unavailable')+' · '+e.relation;
+  bar.min=lo;bar.max=hi===lo?1:hi;bar.value=e.mean;bar.setAttribute('aria-label',e.name);
+  value.append(bar);row.append(name,value);chart.append(row);
+ }
+ show('records',Object.fromEntries(Object.entries(data.results).filter(([name])=>selected(name)).map(([name,r])=>[name,{status:r.status,warnings:r.warnings,metric:r.metrics[k]}])));
+ show('changes',data.history.filter(r=>selected(r.name)));
+}
+function openReport(d){
+ $('view').hidden=true;
+ if(d?.plan?.schema!=='polycalc.language/2.0'||!d.boards?.all)throw Error('Expected a language v2 report.json');
+ data=d;
+ $('message').textContent=[d.plan.origin,d.plan.engine,d.plan.config.mode,d.plan.started,d.plan.host.commit].join(' · ');
+ $('group').replaceChildren(...Object.keys(d.boards).map(k=>new Option(k,k)));
+ $('metric').replaceChildren(...Object.keys(d.boards.all).map(k=>new Option(labels[k],k)));
+ show('conditions',{host:d.plan.host,config:d.plan.config,workloads:d.plan.workloads});
+ show('scores',{weights:d.weights,scores:d.scores});
+ render();$('view').hidden=false;
+}
+$('file').onchange=async e=>{try{openReport(JSON.parse(await e.target.files[0].text()))}catch(err){$('view').hidden=true;$('message').textContent=err.message}};
+for(const id of ['names','metric','group'])$(id).oninput=render;
+if(data)openReport(data);
+</script></html>

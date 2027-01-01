@@ -1,0 +1,19 @@
+--- a/benchmarks/v3/measurement.py
++++ b/benchmarks/v3/measurement.py
+@@ -164,12 +164,14 @@
+         "unpaired passes",
+     )
+     for name, calls in one.items():
+-        for perf, resource in zip(calls, two[name], strict=True):
++        for idx, (perf, resource) in enumerate(zip(calls, two[name], strict=True)):
+             ar.require(
+                 not perf["trace"]
+                 and perf["output_sha256"] == resource["output_sha256"]
+                 and engine.valid_call(perf) == engine.valid_call(resource),
+-                "replay mismatch",
++                f"replay mismatch in group {name} index {idx} "
++                f"(perf_reason={perf.get('reason')!r}, perf_valid={engine.valid_call(perf)}, "
++                f"resource_reason={resource.get('reason')!r}, resource_valid={engine.valid_call(resource)})",
+             )
+             rss = resource["observer_rss"]
+             ar.require(

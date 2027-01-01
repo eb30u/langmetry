@@ -100,3 +100,18 @@ export const mathCeil = (x) => Math.ceil(x);
 export const mathPow = (x) => (y) => Math.pow(x, y);
 
 export const mathFmod = (x) => (y) => x % y;
+
+// Constant-stack outer driver for stdin line evaluation. PureScript Effect values are
+// zero-argument thunks; stepFn is curried (input)(len)(pos)(ans)(deg) -> Effect LineStep.
+export const runLineLoopFFI = (input) => (len) => (pos0) => (ans0) => (deg0) => (stepFn) => () => {
+  let pos = pos0;
+  let ans = ans0;
+  let deg = deg0;
+  while (pos < len) {
+    const next = stepFn(input)(len)(pos)(ans)(deg)();
+    if (next.done) break;
+    pos = next.pos;
+    ans = next.ans;
+    deg = next.deg;
+  }
+};

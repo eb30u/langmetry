@@ -14,8 +14,34 @@ const NativeMap = global.WeakMap;
 global.WeakMap = function (...args) { return new NativeMap(...args); };
 global.WeakMap.prototype = NativeMap.prototype;
 
-const compiler = path.resolve(
-  __dirname,
-  '../../.tools/v35/npm/node_modules/gorillascript/lib/command'
+const fs = require('fs');
+const relCompiler = path.join(
+  '.tools', 'v35', 'npm', 'node_modules', 'gorillascript', 'lib', 'command.js'
 );
+
+function findCompiler() {
+  const starts = [__dirname];
+  for (const entry of (process.env.PATH || '').split(path.delimiter)) {
+    if (entry) starts.push(path.resolve(entry));
+  }
+  const seen = new Set();
+  for (const start of starts) {
+    let dir = start;
+    while (!seen.has(dir)) {
+      seen.add(dir);
+      const candidate = path.join(dir, relCompiler);
+      if (fs.existsSync(candidate)) return candidate;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return null;
+}
+
+const compiler = findCompiler();
+if (!compiler) {
+  console.error('GorillaScript compiler not found via script path or PATH (.tools/v35/npm); activate env.ps1');
+  process.exit(1);
+}
 require(compiler);

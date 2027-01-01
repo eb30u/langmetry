@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Polycalc — a live engineering calculator playground that runs a real implementation in the language you pick.">
+  <meta name="theme-color" content="#070b15">
+  <title>Polycalc — Historical calculator playground</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#calculator">Skip to calculator</a>
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">π</span>
+      <div class="brand-copy">
+        <h1>Polycalc</h1>
+        <p class="tagline">One engineering calculator, every language.</p>
+      </div>
+    </div>
+
+    <div class="lang-controls">
+      <a href="benchmarks.html" style="color:inherit">Benchmarks</a>
+      <a href="explorer.html" style="color:inherit">V3.5 Explorer</a>
+      <a href="research.html" style="color:inherit">Research</a>
+      <label class="lang-picker" for="lang-select">
+        <span class="lang-picker-label">Language</span>
+        <span class="select-wrap">
+          <select id="lang-select"></select>
+        </span>
+      </label>
+      <span id="lang-status" class="status-badge" role="status" aria-live="polite">Loading…</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="calculator" class="panel calculator-panel" aria-labelledby="calculator-heading">
+      <header class="panel-head">
+        <div class="panel-heading">
+          <p class="eyebrow">Workspace</p>
+          <h2 id="calculator-heading">Calculator</h2>
+        </div>
+        <div class="mode-controls" role="group" aria-label="Calculator modes">
+          <button id="deg-toggle" type="button" class="toggle" title="Toggle angle mode between radians and degrees">RAD</button>
+          <button id="eng-toggle" type="button" class="toggle" title="Toggle engineering notation">ENG</button>
+        </div>
+      </header>
+
+      <div id="display" class="display" role="status" aria-live="polite" aria-atomic="true">0</div>
+
+      <form id="calc-form" class="expr-form">
+        <label class="sr-only" for="expression">Expression</label>
+        <input id="expression" type="text" autocomplete="off" placeholder="e.g. 2 + 3 * 4" spellcheck="false" autocapitalize="off">
+        <button type="submit" class="run-button">Evaluate</button>
+      </form>
+
+      <div id="keypad" role="group" aria-label="Calculator keypad">
+        <button type="button" class="key key-fn" data-key="sin(" title="sin(x)">sin(</button>
+        <button type="button" class="key key-fn" data-key="cos(" title="cos(x)">cos(</button>
+        <button type="button" class="key key-fn" data-key="tan(" title="tan(x)">tan(</button>
+        <button type="button" class="key key-fn" data-key="ln(" title="natural logarithm">ln(</button>
+        <button type="button" class="key key-fn" data-key="log(" title="base-10 logarithm">log(</button>
+        <button type="button" class="key key-fn" data-key="log2(" title="base-2 logarithm">log2(</button>
+
+        <button type="button" class="key key-fn" data-key="asin(" title="arcsine">asin(</button>
+        <button type="button" class="key key-fn" data-key="acos(" title="arccosine">acos(</button>
+        <button type="button" class="key key-fn" data-key="atan(" title="arctangent">atan(</button>
+        <button type="button" class="key key-fn" data-key="exp(" title="e raised to x">exp(</button>
+        <button type="button" class="key key-fn" data-key="abs(" title="absolute value">abs(</button>
+        <button type="button" class="key key-fn" data-key="sqrt(" title="square root">sqrt(</button>
+
+        <button type="button" class="key key-const" data-key="pi" aria-label="pi" title="pi (π)">π</button>
+        <button type="button" class="key key-const" data-key="e" aria-label="e" title="Euler's number (e)">e</button>
+        <button type="button" class="key key-const" data-key="tau" aria-label="tau" title="tau (τ = 2π)">τ</button>
+        <button type="button" class="key key-const" data-key="phi" aria-label="phi" title="golden ratio (φ)">φ</button>
+        <button type="button" class="key key-op key-word" data-key="mod" title="floating-point remainder">mod</button>
+        <button type="button" class="key key-op" data-key="^" aria-label="power" title="power">^</button>
+
+        <button type="button" class="key key-digit" data-key="7">7</button>
+        <button type="button" class="key key-digit" data-key="8">8</button>
+        <button type="button" class="key key-digit" data-key="9">9</button>
+        <button type="button" class="key key-op key-main" data-key="/" aria-label="divide">/</button>
+        <button type="button" class="key key-op key-main" data-key="*" aria-label="multiply">*</button>
+        <button type="button" class="key key-action key-backspace key-main" data-action="backspace" aria-label="Backspace" title="Backspace">⌫</button>
+
+        <button type="button" class="key key-digit" data-key="4">4</button>
+        <button type="button" class="key key-digit" data-key="5">5</button>
+        <button type="button" class="key key-digit" data-key="6">6</button>
+        <button type="button" class="key key-op key-main" data-key="-" aria-label="subtract">−</button>
+        <button type="button" class="key key-op key-main" data-key="+" aria-label="add">+</button>
+        <button type="button" class="key key-action key-clear key-main" data-action="clear" aria-label="Clear" title="Clear">C</button>
+
+        <button type="button" class="key key-digit" data-key="1">1</button>
+        <button type="button" class="key key-digit" data-key="2">2</button>
+        <button type="button" class="key key-digit" data-key="3">3</button>
+        <button type="button" class="key key-op key-main" data-key="(" aria-label="open parenthesis">(</button>
+        <button type="button" class="key key-op key-main" data-key=")" aria-label="close parenthesis">)</button>
+        <button type="button" class="key key-action key-ans key-main" data-action="ans" aria-label="Previous answer" title="Use previous answer (ans)">ans</button>
+
+        <button type="button" class="key key-digit" data-key="0">0</button>
+        <button type="button" class="key key-digit" data-key=".">.</button>
+        <button type="button" class="key key-op key-main" data-key="!" aria-label="factorial" title="factorial">!</button>
+        <button type="button" class="key key-op key-main" data-key="%" aria-label="percent" title="percent">%</button>
+        <button type="button" class="key key-equals" data-action="equals" aria-label="Equals" title="Evaluate (=)">=</button>
+      </div>
+
+      <section class="history-section" aria-labelledby="history-heading">
+        <div class="section-head">
+          <h3 id="history-heading">History</h3>
+        </div>
+        <ul id="history" class="history-list" aria-label="Calculation history" tabindex="0"></ul>
+      </section>
+    </section>
+
+    <aside class="workspace-side" aria-label="Language implementation and live output">
+      <section class="panel source-panel" aria-labelledby="source-title">
+        <header class="panel-head pane-head">
+          <div class="panel-heading">
+            <p class="eyebrow">Source code</p>
+            <h2 id="source-title">Loading language…</h2>
+          </div>
+          <span class="meta-chip">read-only</span>
+        </header>
+        <pre class="code-view" tabindex="0" aria-label="Source code of the selected language"><code id="source-code"></code></pre>
+      </section>
+
+      <section class="panel output-panel" aria-labelledby="output-title">
+        <header class="panel-head pane-head">
+          <div class="panel-heading">
+            <p class="eyebrow">Runtime</p>
+            <h2 id="output-title">Live output</h2>
+          </div>
+          <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>live</span>
+        </header>
+        <div id="output-log" class="output-log" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0" aria-label="Live output from the selected language"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="languages.js"></script>
+  <script src="runner.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

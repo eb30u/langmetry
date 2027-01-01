@@ -1,0 +1,109 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate manifests, progress, JSON and YAML
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate implementation manifests
+        run: python3 scripts/validate_manifests.py
+
+      - name: Check progress files are up to date
+        run: python3 scripts/update_progress.py --check
+
+      - name: Byte-compile Python sources
+        run: |
+          for dir in scripts tests benchmarks/runner; do
+            if [ -d "$dir" ]; then
+              python3 -m compileall -q "$dir"
+            fi
+          done
+
+      - name: Validate JSON and YAML syntax
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          python3 - <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          import yaml
+
+          root = Path(".")
+          errors = []
+
+          # JSON: every tracked *.json file (manifests, vectors, registry, ...).
+          try:
+              raw = subprocess.check_output(["git", "ls-files", "-z", "*.json"])
+              tracked = [p for p in raw.decode("utf-8", "replace").split("\0") if p]
+          except Exception:
+              tracked = [str(p) for p in root.rglob("*.json")]
+          checked_json = 0
+          for name in tracked:
+              path = Path(name)
+              if not path.is_file():
+                  continue
+              try:
+                  with path.open(encoding="utf-8") as fh:
+                      json.load(fh)
+                  checked_json += 1
+              except Exception as exc:  # noqa: BLE001 - report every parse error
+                  errors.append(f"{path}: invalid JSON: {exc}")
+
+          # YAML: workflow files and composite actions.
+          patterns = (
+              ".github/workflows/*.yml",
+              ".github/workflows/*.yaml",
+              ".github/actions/*/action.yml",
+              ".github/actions/*/action.yaml",
+          )
+          checked_yaml = 0
+          for pattern in patterns:
+              for path in sorted(root.glob(pattern)):
+                  try:
+                      with path.open(encoding="utf-8") as fh:
+                          list(yaml.safe_load_all(fh))
+                      checked_yaml += 1
+                  except Exception as exc:  # noqa: BLE001 - report every parse error
+                      errors.append(f"{path}: invalid YAML: {exc}")
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print(f"OK: {checked_json} JSON file(s) and {checked_yaml} YAML file(s) parsed.")
+          PY
+
+      - name: Check website JavaScript syntax
+        run: |
+          if ! command -v node >/dev/null 2>&1; then
+            echo "node not available; skipping JavaScript syntax check"
+            exit 0
+          fi
+          node --version
+          for file in website/app.js website/runner.js website/config.js website/languages.js; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+              echo "syntax ok: $file"
+            fi
+          done

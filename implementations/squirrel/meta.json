@@ -17,7 +17,7 @@
   ],
   "build": null,
   "toolchain": [
-    "sq"
+    "sq-double"
   ],
   "status": "done",
   "supported": [
@@ -117,7 +117,7 @@
   },
   "license": "unspecified",
   "description": "Squirrel 3.1 implementation of the Polycalc expression evaluator with a hand-written tokenizer and recursive-descent parser.",
-  "notes": "calc.nut contains all tokenizer/parser/evaluator/CLI/stdin logic in Squirrel. run.py is only an argument and process-IO bridge: sq passes CLI args as closure parameters, so run.py writes a tiny temporary bootstrap .nut setting POLY_CLI_ARGS and calling dofile(calc.nut), returning calc.nut exit code through sq. Stdin/stdout/stderr are inherited directly by sq for native streaming stdin mode. Bundled sq-double.exe is unmodified official Squirrel 3.1 compiled with its SQUSEDOUBLE and _SQ64 options (see build-runtime.ps1) because the PATH sq.exe uses 32-bit float, insufficient for the 1e-9 tolerance; run.py falls back to sq on PATH if sq-double.exe is absent. Math functions not in Squirrel stdlib (cbrt, log2, sinh/cosh/tanh and inverse hyperbolics) are computed from log/exp/pow/sqrt in calc.nut.",
+  "notes": "calc.nut contains all tokenizer/parser/evaluator/CLI/stdin logic in Squirrel. run.py is only an argument and process-IO bridge: sq passes CLI args as closure parameters, so run.py writes a tiny temporary bootstrap .nut setting POLY_CLI_ARGS and calling dofile(calc.nut), returning calc.nut exit code through sq. Stdin/stdout/stderr are inherited directly by sq for native streaming stdin mode. Bundled sq-double.exe is unmodified official Squirrel 3.1 compiled with its SQUSEDOUBLE and _SQ64 options (see build-runtime.ps1) because the PATH sq.exe uses 32-bit float, insufficient for the 1e-9 tolerance; sq-double.exe is excluded from source_files; run.py resolves SHA-256-verified double-precision sq-double from explicit PATH first (per-process runtime profile for sandboxes) or adjacent sq-double.exe beside run.py when none is on PATH (direct checkout runs), failing closed without float32 sq fallback or checkout ancestor walks. Math functions not in Squirrel stdlib (cbrt, log2, sinh/cosh/tanh and inverse hyperbolics) are computed from log/exp/pow/sqrt in calc.nut.",
   "web": {
     "browser": null,
     "piston": null,

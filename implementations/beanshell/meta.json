@@ -5,15 +5,14 @@
   "implementation_version": "1.0.0",
   "source": "calc.bsh",
   "source_files": [
-    "calc.bsh"
+    "calc.bsh",
+    "run.py"
   ],
   "run": [
     [
-      "java",
-      "-cp",
-      "../../.tools/v35/bsh-2.0b6.jar",
-      "bsh.Interpreter",
-      "calc.bsh"
+      "py",
+      "-3",
+      "run.py"
     ]
   ],
   "build": null,

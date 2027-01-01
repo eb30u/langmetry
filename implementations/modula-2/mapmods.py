@@ -14,7 +14,7 @@ import os
 import subprocess
 import sys
 
-V = sys.argv[1] if len(sys.argv) > 1 else "/mnt/d/Polycalc/.tools/v35/linux/usr"
+V = sys.argv[1] if len(sys.argv) > 1 else "../../.tools/v35/linux/usr"
 HERE = sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(__file__))
 M2 = os.path.join(V, "lib/gcc/x86_64-linux-gnu/13/m2")
 LIBD = os.path.join(V, "lib/x86_64-linux-gnu")

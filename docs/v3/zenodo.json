@@ -1,0 +1,8 @@
+{
+  "title": "Polycalc implementation and runtime measurements",
+  "upload_type": "dataset",
+  "creators": [{"name":"Polycalc contributors"}],
+  "description": "Versioned implementation-specific calculator measurements, raw observations, verification and uncertainty. See the release data card and methodology for scope.",
+  "keywords": ["programming languages","runtime","reproducibility","benchmarking"],
+  "access_right": "closed"
+}

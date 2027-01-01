@@ -1,0 +1,249 @@
+diff --git a/implementations/verilog/build.sh b/implementations/verilog/build.sh
+--- a/implementations/verilog/build.sh
++++ b/implementations/verilog/build.sh
+@@ -2,7 +2,7 @@
+ # Compile calc.sv into calc.vvp using bundled Icarus Verilog 12.0 (-g2012).
+ set -e
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-REPO="$(cd "$HERE/../.." && pwd)"
++REPO="${1:-$(cd "$HERE/../.." && pwd)}"
+ IVROOT="$REPO/.tools/v35/iverilog/xt"
+ export LD_LIBRARY_PATH="$IVROOT/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ IV="$IVROOT/usr/bin/iverilog"
+diff --git a/implementations/verilog/build_wsl.py b/implementations/verilog/build_wsl.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/verilog/build_wsl.py
+@@ -0,0 +1,78 @@
++"""Host launcher to run Linux build.sh inside explicit WSL2 Ubuntu (B06 executes builds).
++
++Locates checkout root via markers on script/PATH ancestors so temp-sandbox copies do not
++rely on `HERE/../..` repo-relative layout. Never uses default docker-desktop WSL distro.
++"""
++from __future__ import annotations
++
++import os
++import pathlib
++import re
++import subprocess
++import sys
++
++ROOT_MARKER_REL = '.tools/v35/iverilog/xt/usr/bin/iverilog'
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    try:
++        first = pathlib.Path(__file__).parent if script_dir is None else pathlib.Path(script_dir)
++        first = first.resolve()
++    except OSError:
++        first = pathlib.Path(os.path.abspath(str(first)))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            try:
++                starts.append(pathlib.Path(entry).resolve())
++            except OSError:
++                continue
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        cur = s
++        while True:
++            key = os.path.normcase(str(cur))
++            if key not in seen:
++                seen.add(key)
++                try:
++                    if (cur / marker).exists():
++                        return cur
++                except OSError:
++                    pass
++            if cur.parent == cur:
++                break
++            cur = cur.parent
++    return None
++
++
++def main() -> int:
++    here = pathlib.Path(__file__).resolve().parent
++    build_sh = here / "build.sh"
++    if not build_sh.is_file():
++        sys.stderr.write("Error: build.sh missing beside build_wsl.py\n")
++        return 1
++    root = find_project_root()
++    if root is None:
++        sys.stderr.write("Error: project root overlay not found via script/PATH ancestors\n")
++        return 1
++    wsl_sh = win_to_wsl_path(str(build_sh.resolve()))
++    wsl_root = win_to_wsl_path(str(root.resolve()))
++    cmd = ["wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env", *["LD_LIBRARY_PATH=" + win_to_wsl_path(str(root / ".tools/v35/iverilog/xt/usr/lib/x86_64-linux-gnu"))], "/bin/bash", wsl_sh, wsl_root]
++    proc = subprocess.run(cmd, cwd=str(here))
++    return proc.returncode
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/implementations/verilog/meta.json b/implementations/verilog/meta.json
+--- a/implementations/verilog/meta.json
++++ b/implementations/verilog/meta.json
+@@ -4,9 +4,18 @@
+   "slug": "verilog",
+   "implementation_version": "1.0.0",
+   "source": "calc.sv",
+-  "source_files": ["calc.sv", "build.sh", "run.py"],
+-  "build": [["bash", "build.sh"]],
+-  "run": [["python3", "run.py"]],
++  "source_files": [
++    "calc.sv",
++    "build.sh",
++    "run.py",
++    "build_wsl.py"
++  ],
++  "build": [
++    ["py", "-3", "build_wsl.py"]
++  ],
++  "run": [
++    ["py", "-3", "run.py"]
++  ],
+   "toolchain": ["python3"],
+   "status": "done",
+   "supported": [
+diff --git a/implementations/verilog/run.py b/implementations/verilog/run.py
+--- a/implementations/verilog/run.py
++++ b/implementations/verilog/run.py
+@@ -1,53 +1,95 @@
+-#!/usr/bin/env python3
+-"""Thin process bridge for the Verilog implementation of Polycalc.
++"""Sandbox-safe WSL2 Ubuntu Verilog bridge (runs vvp on calc.vvp inside explicit Ubuntu).
+ 
+-All calculator logic lives in calc.sv (compiled to calc.vvp). This
+-launcher only locates the bundled Icarus Verilog runtime (vvp), passes
+-single-shot CLI arguments through a temporary text file referenced by
+-the +ARGFILE= plusarg, and routes nonzero-exit output to stderr (the
+-Verilog module prints "Error: <kind>" via $display on stdout before
+-calling $finish_and_return(1)).
++Replaces direct Windows execution of Linux ELF vvp and WindowsApps `python3` invocation.
++Preserves original I/O contract: nonzero rc routes calculator stdout into stderr and
++passes +ARGFILE one-expression-per-line protocol via a converted WSL temp path.
+ """
++from __future__ import annotations
++
+ import os
++import pathlib
++import re
+ import subprocess
+ import sys
+ import tempfile
+-from pathlib import Path
+ 
+-HERE = Path(__file__).resolve().parent
+-REPO_ROOT = HERE.parents[1]
+-IVROOT = REPO_ROOT / ".tools" / "v35" / "iverilog" / "xt"
+-VVP = IVROOT / "usr" / "bin" / "vvp"
+-VPI_DIR = IVROOT / "usr" / "lib" / "x86_64-linux-gnu" / "ivl"
++ROOT_MARKER_REL = ".tools/v35/iverilog/xt/usr/bin/vvp"
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    first = pathlib.Path(script_dir) if script_dir is not None else pathlib.Path(__file__).parent
++    try:
++        first = first.resolve()
++    except OSError:
++        first = pathlib.Path(os.path.abspath(str(first)))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            try:
++                starts.append(pathlib.Path(entry).resolve())
++            except OSError:
++                continue
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        cur = s
++        while True:
++            key = os.path.normcase(str(cur))
++            if key not in seen:
++                seen.add(key)
++                try:
++                    if (cur / marker).is_file():
++                        return cur
++                except OSError:
++                    pass
++            if cur.parent == cur:
++                break
++            cur = cur.parent
++    return None
+ 
+ 
+ def main() -> int:
+-    if not VVP.is_file() or not (HERE / "calc.vvp").is_file():
++    here = pathlib.Path(__file__).resolve().parent
++    root_opt = find_project_root()
++    if root_opt is None or not (here / "calc.vvp").is_file():
+         sys.stderr.write("Error: syntax\n")
+         return 1
+-    env = dict(os.environ)
+-    libdir = str(IVROOT / "usr" / "lib" / "x86_64-linux-gnu")
+-    parts = [libdir, str(IVROOT / "usr" / "lib")]
+-    if env.get("LD_LIBRARY_PATH"):
+-        parts.append(env["LD_LIBRARY_PATH"])
+-    env["LD_LIBRARY_PATH"] = os.pathsep.join(parts)
++    root = root_opt.resolve()
++    vvp_win = root / ".tools/v35/iverilog/xt/usr/bin/vvp"
++    ivroot = root / ".tools/v35/iverilog/xt"
++    iv_lib = ivroot / "usr" / "lib" / "x86_64-linux-gnu"
++    vpi_dir = iv_lib / "ivl"
++    linux_vvp = win_to_wsl_path(str(vvp_win.resolve()))
++    linux_vvp_file = win_to_wsl_path(str((here / "calc.vvp").resolve()))
++    linux_vpi = win_to_wsl_path(str(vpi_dir))
+ 
+     tmp_path = None
+-    cmd = [str(VVP), "-M", str(VPI_DIR), str(HERE / "calc.vvp")]
+     try:
++        base_cmd = [
++            "wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env",
++            f"LD_LIBRARY_PATH={win_to_wsl_path(str(iv_lib))}",
++            linux_vvp, "-M", linux_vpi, linux_vvp_file,
++        ]
+         if len(sys.argv) > 1:
+-            with tempfile.NamedTemporaryFile(
+-                mode="w", encoding="utf-8", newline="\n", delete=False
+-            ) as fh:
++            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", delete=False, suffix=".args") as fh:
+                 for a in sys.argv[1:]:
+                     fh.write(a + "\n")
+                 tmp_path = fh.name
+-            cmd.append("+ARGFILE=" + tmp_path)
+-            proc = subprocess.run(
+-                cmd, stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=60
+-            )
++            base_cmd.append("+ARGFILE=" + win_to_wsl_path(str(pathlib.Path(tmp_path).resolve())))
++            proc = subprocess.run(base_cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+         else:
+-            proc = subprocess.run(cmd, capture_output=True, env=env, timeout=100)
++            proc = subprocess.run(base_cmd, capture_output=True, timeout=100)
+ 
+         if proc.stderr:
+             sys.stderr.buffer.write(proc.stderr)

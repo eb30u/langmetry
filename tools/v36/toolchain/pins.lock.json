@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Intentionally empty bundled lock: exact archive pins and sha256 values must come from verified upstream releases (A06 / owner approval), never fabricated.",
+  "targets": {}
+}

@@ -1181,10 +1181,44 @@ def _version_probe_commands(token: str, resolved: str) -> list[list[str]]:
     return unique
 
 
+REBOL_WINDOWS_PROBE_SUPPRESSED_REASON = (
+    "REBOL_PROBE_SUPPRESSED_WINDOWS: direct Windows REBOL version probe suppressed "
+    "by incident quarantine (REBOL stdio host dialog risk on version probes); version unavailable"
+)
+
+
+def _is_rebol_probe_token(value) -> bool:
+    if value is None:
+        return False
+    text = str(value).strip()
+    if not text:
+        return False
+    name = text.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    stem = name
+    for ext in (".exe", ".com", ".bat", ".cmd"):
+        if stem.endswith(ext):
+            stem = stem[:-len(ext)]
+            break
+    return stem.startswith("rebol") or stem == "r3"
+
+
 def probe_tool_version(token: str, lang_dir: Path, env: dict[str, str],
                        timeout: float = _VERSION_PROBE_TIMEOUT) -> dict:
     """Best-effort version probe for one toolchain executable (sanitized env)."""
     token = str(token)
+    if sys.platform.startswith("win") and _is_rebol_probe_token(token):
+        return {
+            "executable": token,
+            "resolved_executable": None,
+            "status": "unavailable",
+            "version": None,
+            "command": None,
+            "command_display": None,
+            "returncode": None,
+            "reason": REBOL_WINDOWS_PROBE_SUPPRESSED_REASON,
+            "attempts": [],
+            "timeout_seconds": timeout,
+        }
     if not is_available([token], lang_dir):
         return {
             "executable": token,

@@ -1,0 +1,208 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Bundled discovery/version-probe catalog. All bundled entries are system-only: archive downloads require verified sha256 pins in an explicit lock file (A06 / owner supplied).",
+  "manifest_requirements": {
+    "fantom": {
+      "required_env": ["FAN_HOME"],
+      "reason": "implementations/fantom/run.py reads os.environ['FAN_HOME'] directly"
+    }
+  },
+  "tools": {
+    "python": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["python", "python3", "py", "python.exe", "python3.exe", "py.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "python\\s+(\\d+\\.\\d+\\.\\d+)"
+    },
+    "node": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["node", "nodejs", "node.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "^v?(\\d+\\.\\d+\\.\\d+)$"
+    },
+    "gcc": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["gcc", "cc", "gcc.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "(?:gcc|g\\+\\+)(?:\\.exe)?\\s*\\([^\\r\\n]*\\)\\s+(\\d+\\.\\d+(?:\\.\\d+)?)\\s*$"
+    },
+    "g++": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["g++", "c++", "g++.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "(?:g\\+\\+|c\\+\\+)(?:\\.exe)?\\s*\\([^\\r\\n]*\\)\\s+(\\d+\\.\\d+(?:\\.\\d+)?)\\s*$"
+    },
+    "clang": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["clang"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "clang version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "clang++": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["clang++"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "clang version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "cl": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["cl", "cl.exe", "msvc"],
+      "probe": [["{exe}"]], "allow_nonzero_probe": true,
+      "version_pattern": "Version\\s+(\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "java": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["java", "java.exe"],
+      "probe": [["{exe}", "-version"], ["{exe}", "--version"]],
+      "version_pattern": "version \"(\\d+(?:\\.\\d+){1,3}(?:_\\d+)?)\""
+    },
+    "javac": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["javac", "javac.exe"],
+      "probe": [["{exe}", "-version"], ["{exe}", "--version"]],
+      "version_pattern": "javac\\s+(\\d+(?:\\.\\d+){1,3}(?:_\\d+)?)"
+    },
+    "dotnet": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["dotnet", "dotnet.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "^(\\d+\\.\\d+\\.\\d+)$"
+    },
+    "rustc": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["rustc"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "rustc (\\d+\\.\\d+\\.\\d+)"
+    },
+    "cargo": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["cargo"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "cargo (\\d+\\.\\d+\\.\\d+)"
+    },
+    "go": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["go"],
+      "probe": [["{exe}", "version"]], "version_pattern": "go version go(\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "perl": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["perl"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "\\bv?(\\d+\\.\\d+\\.\\d+)\\b"
+    },
+    "ruby": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["ruby"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "ruby (\\d+\\.\\d+\\.\\d+)"
+    },
+    "php": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["php"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "PHP (\\d+\\.\\d+\\.\\d+)"
+    },
+    "lua": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["lua", "lua5.4", "lua5.3"],
+      "probe": [["{exe}", "-v"]], "version_pattern": "Lua (\\d+\\.\\d+\\.\\d+)"
+    },
+    "luajit": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["luajit"],
+      "probe": [["{exe}", "-v"]], "version_pattern": "LuaJIT (\\d+\\.\\d+\\.\\d+)"
+    },
+    "r": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["Rscript", "R", "Rscript.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "julia": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["julia"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "julia version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "ghc": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["ghc"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "version (\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "gfortran": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["gfortran"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "GNU Fortran \\(.*?\\) (\\d+\\.\\d+\\.\\d+)"
+    },
+    "gnatmake": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["gnatmake"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "GNATMAKE (\\d+\\.\\d+\\.\\d+)"
+    },
+    "fpc": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["fpc"],
+      "probe": [["{exe}", "-iV"]], "version_pattern": "^(\\d+\\.\\d+\\.\\d+)$"
+    },
+    "nim": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["nim"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "Nim Compiler Version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "zig": {
+      "kind": "compiler", "install": "system-only",
+      "aliases": ["zig"],
+      "probe": [["{exe}", "version"]], "version_pattern": "^(\\d+\\.\\d+\\.\\d+)$"
+    },
+    "powershell": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["powershell", "powershell.exe"],
+      "probe": [["{exe}", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]],
+      "version_pattern": "^(\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)$"
+    },
+    "pwsh": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["pwsh", "pwsh.exe"],
+      "probe": [["{exe}", "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"]],
+      "version_pattern": "^(\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)$"
+    },
+    "cmd": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["cmd", "cmd.exe"],
+      "probe": [["{exe}", "/c", "ver"]], "version_pattern": "Version (\\d+\\.\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "bash": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["bash", "bash.exe"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "sh": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["sh", "sh.exe"],
+      "probe": [["{exe}", "--version"]]
+    },
+    "awk": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["awk", "mawk"],
+      "probe": [["{exe}", "-W", "version"], ["{exe}", "--version"]], "version_pattern": "(?:GNU Awk|mawk)\\s+(?:version\\s+)?(\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "gawk": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["gawk"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "GNU Awk\\s+(\\d+\\.\\d+(?:\\.\\d+)?)"
+    },
+    "autohotkey": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["AutoHotkey64", "AutoHotkey64.exe", "AutoHotkey"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "(\\d+\\.\\d+\\.\\d+)"
+    },
+    "autoit": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["AutoIt3", "AutoIt3.exe"],
+      "probe": [["{exe}", "/?"]], "version_pattern": "(\\d+\\.\\d+\\.\\d+\\.\\d+)"
+    },
+    "cscript": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["cscript", "cscript.exe"],
+      "probe": [["{exe}", "//?"]], "version_pattern": "Version (\\d+\\.\\d+\\.\\d+)"
+    },
+    "fantom": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["fan", "fantom", "fansh"],
+      "required_env": ["FAN_HOME"],
+      "probe": [["{exe}", "-version"]], "version_pattern": "fanr (\\d+\\.\\d+\\.\\d+)"
+    },
+    "mono": {
+      "kind": "runtime", "install": "system-only",
+      "aliases": ["mono"],
+      "probe": [["{exe}", "--version"]], "version_pattern": "Mono JIT compiler version (\\d+\\.\\d+\\.\\d+)"
+    }
+  }
+}

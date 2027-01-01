@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polycalc · Research explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:#132e32;font:16px/1.5 system-ui,sans-serif}
+main,nav{max-width:1180px;padding:24px;margin:auto}nav,.flex,.bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+nav{border-bottom:1px solid #d5dcd5}nav strong{font:700 20px monospace}a{color:#056259;text-underline-offset:4px}
+h1{font-size:clamp(34px,6vw,66px);letter-spacing:-.06em;line-height:1;margin:24px 0}
+h2{letter-spacing:-.04em;margin:8px 0}article{padding:24px;background:white;border-radius:16px;border:1px solid #dde4de;margin:20px 0}
+label{font-weight:600;display:flex;gap:6px;flex-direction:column;flex:1;min-width:145px}input,select{width:100%;font:inherit;padding:10px;border:1px solid #acbdb9;background:#fff;color:inherit;border-radius:8px}
+small,.note{color:#42585b}progress{width:100%;height:13px;accent-color:#14766c}
+.tag{display:inline-block;background:#ffedc5;color:#694808;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:650}
+.yes{background:#d6f1e7;color:#015541}.verified{background:#09483c;color:white}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}
+th,td{border-bottom:1px solid #e4e9e4;padding:12px 9px}th{font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.track{height:13px;background:#eff3ef;border-radius:9px;overflow:hidden}.track div{height:100%;background:#167a73}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:22px}
+p{max-width:80ch}#results{max-height:620px}button{background:#123b40;color:white;border:0;border-radius:7px;padding:8px 12px;cursor:pointer}button:focus,a:focus,select:focus,input:focus{outline:3px solid #d18914}
+@media(max-width:620px){main,nav,article{padding:14px}.pair{grid-template-columns:1fr}}
+</style></head>
+<body><nav><strong>∑ POLYCALC</strong><a href="index.html">Playground</a><a href="../docs/v3/METRIC_VALIDATION.md">Methods</a><a href="polycalc-beta.zip" download>Download local beta ↓</a></nav>
+<main><span class="tag">RESEARCH PREVIEW · 0.1 BETA</span>
+<h1>Language explorer</h1>
+<p id="progress"></p><progress id="goal" max="1500" aria-label="Languages toward 1500"></progress>
+<article><h2>Compare measurements</h2><p class="note">Single Windows host · three Standard sessions. Bars show observed means on a shared zero scale. No ranking or scientific publication. Stable describes repeatability only. Confidence intervals are unavailable.</p>
+<div class="flex"><label>Metric<select id="metric"></select></label><label>Language A<select id="left"></select></label><label>Language B<select id="right"></select></label></div>
+<div class="pair" id="chart" aria-live="polite"></div><details><summary>Limitations and evidence</summary><p>Timing uses a separate, unmonitored pass. Resources are replay estimates at 20 ms. Polls can miss peaks. Frequency drift affects several metrics together. Min–max shows empirical extremes. No sample was removed. Source bytes in the directory refer to the entry file only. Compare the same metric and unit. See the download for evidence hashes and raw observations.</p></details></article>
+<article><h2>Implementations</h2>
+<p class="note">Stage A covers five implementations. A separate 30-language diagnostic repeats fixed cases, numerical probes and source inventory after a Scheme launcher correction. The initial failure is retained in the download. Dashes indicate no diagnostic. <a href="../docs/v3/VALIDATION_V35.md">Read the validation report</a></p><div class="flex"><label>Find a language<input id="search" type="search" placeholder="Language or slug"></label><label>Compiler or runtime<select id="tool"><option value="">All tools</option></select></label><label>Stage A metric status<select id="status"><option value="">All statuses</option></select></label></div><p id="count" aria-live="polite"></p>
+<div id="results" class="scroll"><table><thead><tr><th>Language</th><th>Class</th><th>Tools</th><th>Correctness</th><th>Stage A metric</th><th>Untimed diagnostic</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+<a href="../docs/v3/CLASSIFICATION_V35.md">Counting decisions</a> · <a href="../datasets/v0.1-beta/LIMITATIONS.md">Dataset limitations</a></main>
+<script src="explorer-data.js"></script><script>
+const el=id=>document.getElementById(id), node=(tag,text,cls='')=>{let e=document.createElement(tag);e.className=cls;if(text!=null)e.textContent=text;return e};
+const {languages,validation,diagnostic352}=window.POLYCALC;
+const seen=values=>Array.from(new Set(values)).sort(), measured=seen(validation.map(x=>x.language));
+const get=(k)=>validation.find(x=>x.language===k&&x.metric===el('metric').value);
+const badge=s=>node('span',s,'tag '+(s==='Verified'||s==='Independently Reproduced'?'verified':s==='Stable'||s==='passed'?'yes':''));
+const format=n=>n==null?'—':n.toLocaleString('en',{maximumSignificantDigits:6});
+el('goal').value=languages.filter(l=>l.counted).length;
+el('progress').textContent=el('goal').value+' / 1,500 independent languages with passing correctness evidence · '+languages.length+' implementations · '+measured.length+' in the timing pilot';
+for(let id of ['left','right'])for(let k of measured)el(id).add(new Option(languages.find(x=>x.language===k).name,k));
+el('left').value='rust';el('right').value='python';
+for(let k of seen(validation.map(x=>x.metric)))el('metric').add(new Option(k.replaceAll('_',' '),k));
+el('metric').value='throughput';
+for(let k of seen(languages.flatMap(x=>x.tools.split(', '))))el('tool').add(new Option(k,k));
+for(let k of seen(['Unmeasured',...validation.map(x=>x.status)]))el('status').add(new Option(k,k));
+function render(){
+ const pair=['left','right'].map(id=>get(el(id).value)), max=Math.max(...pair.map(r=>r.mean||0));
+ el('chart').replaceChildren();
+ for(const r of pair){
+ const card=node('section'),track=node('div',null,'track'),fill=node('div');
+ fill.style.width=(max&&r.mean!=null?100*r.mean/max:0)+'%';track.append(fill);
+ card.append(node('b',languages.find(x=>x.language===r.language).name+' '),badge(r.status),node('h2',format(r.mean)+' '+r.unit),track,node('p','n = '+r.n+' · range '+format(r.minimum)+' to '+format(r.maximum)),node('p',[r.reasons,r.warnings].filter(Boolean).join(' · '),'note'));el('chart').append(card)}
+ const rows=el('rows');rows.replaceChildren();
+ for(const l of languages){
+ const r=get(l.language),status=r?.status||'Unmeasured';
+ if(!(l.name+' '+l.language).toLowerCase().includes(el('search').value.toLowerCase())||el('tool').value&&!l.tools.split(', ').includes(el('tool').value)||el('status').value&&status!==el('status').value)continue;
+ const tr=node('tr'),link=node('a','View ↗');link.href='../implementations/'+l.language+'/'+l.source;
+ const diagnostics=diagnostic352.filter(x=>x.language===l.language);
+ const label=diagnostics.length ? diagnostics.map(x=>x.metric.replaceAll('_',' ')+' � '+x.status).join(' / ') : '�';
+ for(const v of [l.name,l.classification,l.tools,badge((l.correctness||'Unknown')+' � '+l.correctness_source+' � '+l.tests+' tests'),badge(status),label,link]){const td=node('td');td.append(v);tr.append(td)}rows.append(tr)}
+ el('count').textContent=rows.children.length+' matching implementations';
+}
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',render));render();
+</script></body></html>

@@ -1,0 +1,438 @@
+--- a/scripts/generate_v36_sidecar.py
++++ b/scripts/generate_v36_sidecar.py
+@@ -41,6 +41,13 @@
+   in STATUS.json ``appliedPendingAcceptance``, else
+   ``no_completed_v36_acceptance_record_supplied``. Never inferred from baseline.
+ 
++Additional promoted-staged source kinds (C04I/E04I, C04J/E04J) require the full hash chain:
++summary + actual fixture results/calls + fixture meta/sources == live meta/sources +
++staged == live + promotion record == live. Missing files on clean clones skip to explicit
++unknown; hash mismatches use currency gate verified_sources_differ_from_current_disk.
++Their evidence_scope stays staged_isolated_fixture (distinct from applied reruns) and no
++timing admission is inferred. Pure staged-only/quarantined candidates stay unknown.
++
+ Schema validation (jsonschema Draft202012Validator) is done by callers/tests; this
+ script remains stdlib-only so it runs in bare Python environments.
+ """
+@@ -122,6 +129,76 @@
+         "evidence_scope": "applied_sources_isolated_screen_and_verify",
+         "label": "V3.6 C04G post-promotion rebuild and verification (promoted Rhai sources)",
+     },
++    "current_v36_c04i_staged_summary": {
++        "path": "work/v36/C04I/runs/exec_01/summary.json",
++        "role": "C04I staged isolated fixture screen, targeted and 1159 verification summary",
++        "evidence_generation": "current_v36",
++        "kind": "c04i_staged_summary",
++        "evidence_scope": "staged_isolated_fixture",
++        "label": "V3.6 C04I staged isolated fixture verification (bytes later promoted unchanged by E04I)",
++        "slug": "sibilant",
++        "staged_dir": "work/v36/C04I/staging/sibilant",
++        "screen_source_key": "current_v36_c04i_screen",
++        "promotion_source_key": "current_v36_c04i_promotion",
++        "recorded_status_label": "PASS_STAGED_ONLY (promoted exact bytes verified live)",
++    },
++    "current_v36_c04i_screen": {
++        "path": "work/v36/C04I/runs/exec_01/screen.json",
++        "role": "C04I clean non-timing screen record",
++        "evidence_generation": "current_v36",
++        "label": "C04I screen record",
++    },
++    "current_v36_c04i_promotion": {
++        "path": "work/v36/E04I/evidence/promotion_result.json",
++        "role": "E04I exact promotion proof (staged -> live hashes)",
++        "evidence_generation": "current_v36",
++        "label": "E04I promotion result",
++    },
++    "current_v36_c04j_staged_summary": {
++        "path": "work/v36/C04J/runs/exec_01/summary.json",
++        "role": "C04J staged isolated fixture screen, targeted and 1159 verification summary",
++        "evidence_generation": "current_v36",
++        "kind": "c04j_staged_summary",
++        "evidence_scope": "staged_isolated_fixture",
++        "label": "V3.6 C04J staged isolated fixture verification (bytes later promoted unchanged by E04J)",
++        "slug": "smalltalk",
++        "staged_dir": "work/v36/C04J/staging/smalltalk",
++        "screen_source_key": "current_v36_c04j_screen",
++        "promotion_source_key": "current_v36_c04j_promotion",
++        "recorded_status_label": "PASS_STAGED_ONLY (promoted exact bytes verified live)",
++    },
++    "current_v36_c04j_screen": {
++        "path": "work/v36/C04J/runs/exec_01/screen.json",
++        "role": "C04J clean non-timing screen record",
++        "evidence_generation": "current_v36",
++        "label": "C04J screen record",
++    },
++    "current_v36_c04j_promotion": {
++        "path": "work/v36/E04J/evidence/promotion_result.json",
++        "role": "E04J exact promotion proof (staged -> live hashes)",
++        "evidence_generation": "current_v36",
++        "label": "E04J promotion result",
++    },
++    "current_v36_c04_screen_records": {
++        "path": "work/v36/C04/b04_rerun_clean_env_ps1/summary.json",
++        "role": "C04 clean non-timing screen records for C04 post-integration slugs",
++        "evidence_generation": "current_v36",
++        "label": "C04 screen summary",
++    },
++    "current_v36_c04l_live_rerun": {
++        "path": "work/v36/C04L/runs/exec_01/summary.json",
++        "role": "C04L post-integration live rerun on current live source_files fixtures (screen, targeted, verbatim 1159)",
++        "evidence_generation": "current_v36",
++        "kind": "c04l_live_rerun",
++        "evidence_scope": "applied_sources_isolated_screen_and_verify",
++        "label": "V3.6 C04L post-integration live rerun on current live source_files fixtures",
++    },
++    "current_v36_c04l_reconciliation": {
++        "path": "work/v36/C04L/evidence/reconciliation_for_e03.json",
++        "role": "C04L reconciliation cross-check hashes for E03 (meta, sources, transcript)",
++        "evidence_generation": "current_v36",
++        "label": "C04L reconciliation for E03",
++    },
+ }
+ 
+ # Precedence order is applied/promoted working-tree evidence first, staged-only overlays last.
+@@ -129,11 +206,14 @@
+ # intentionally excluded from primary current outcome (C04C Rhai failure is superseded
+ # history and is preserved on disk unchanged, never promoted as current status).
+ CURRENT_ACCEPTANCE_PRECEDENCE = [
++    "current_v36_c04l_live_rerun",
+     "current_v36_c04g_live_acceptance",
+     "current_v36_c04f_post_promotion",
+     "current_v36_c04e_post_integration",
+     "current_v36_c04a_screen_and_acceptance",
+     "current_v36_c04_post_integration",
++    "current_v36_c04i_staged_summary",
++    "current_v36_c04j_staged_summary",
+ ]
+ 
+ FORBIDDEN_SOURCE_PREFIXES = (
+@@ -280,7 +360,60 @@
+     return True
+ 
+ 
+-def _extract_current_from_source(source_id: str, desc: dict, data: dict, impl_root: Path, san: Sanitizer) -> dict[str, dict]:
++def _live_sources_match_baseline(impl_root: Path, slug: str, base_corr: dict) -> bool | None:
++    """Hash live meta.json and every live source_files entry against baseline registry."""
++    bc = base_corr.get(slug) if isinstance(base_corr, dict) else None
++    if not isinstance(bc, dict):
++        return None
++    try:
++        d = impl_root / slug
++        meta_b = (d / "meta.json").read_bytes()
++        if sha256_bytes(meta_b).lower() != str(bc.get("meta_sha256", "")).lower():
++            return False
++        meta = json.loads(meta_b.decode("utf-8-sig"))
++        sf = [x for x in (meta.get("source_files") or [meta.get("source")]) if isinstance(x, str)]
++        bsrc = bc.get("sources") if isinstance(bc.get("sources"), dict) else {}
++        if not sf or set(sf) != set(bsrc.keys()):
++            return False
++        return _hash_sources_map_against_disk(d, {k: bsrc[k] for k in sf}) is True
++    except (OSError, ValueError):
++        return False
++
++
++def _repo_child(repo_root: Path, rel_path: str) -> Path | None:
++    p = (repo_root / rel_path).resolve()
++    return p if p.is_relative_to(repo_root.resolve()) else None
++
++
++def _promotion_hashes_match(promo: dict, slug: str, live_dir: Path, staged_dir: Path, repo_root: Path) -> bool:
++    """Hash-check promotion record (map or single-file format) against live and staged files."""
++    if not isinstance(promo, dict):
++        return False
++    pf = promo.get("promoted_files_sha256")
++    if isinstance(pf, dict) and pf:
++        for rel_key, exp_sha in pf.items():
++            if not isinstance(rel_key, str) or not isinstance(exp_sha, str):
++                return False
++            live_p = _repo_child(repo_root, rel_key)
++            if live_p is None or not live_p.is_file() or sha256_file(live_p).lower() != exp_sha.lower():
++                return False
++        for fn in [p.name for p in staged_dir.iterdir() if p.is_file() and not p.name.endswith(".diff")]:
++            key = f"implementations/{slug}/{fn}"
++            if key in pf and (not (live_dir / fn).is_file() or sha256_file(live_dir / fn).lower() != str(pf[key]).lower()):
++                return False
++        return True
++    one_rel = promo.get("promoted_file")
++    after_sha = promo.get("after_sha256")
++    if isinstance(one_rel, str) and isinstance(after_sha, str) and promo.get("byte_identical_to_staged") is True:
++        live_p = _repo_child(repo_root, one_rel)
++        if live_p is None or not live_p.is_file() or sha256_file(live_p).lower() != after_sha.lower():
++            return False
++        stg_p = staged_dir / Path(one_rel).name
++        return stg_p.is_file() and sha256_file(stg_p).lower() == after_sha.lower()
++    return False
++
++
++def _extract_current_from_source(source_id: str, desc: dict, data: dict, impl_root: Path, san: Sanitizer, base_corr: dict | None = None, loaded: dict | None = None, repo_root: Path | None = None) -> dict[str, dict]:
+     kind = desc["kind"]
+     scope = desc["evidence_scope"]
+     out: dict[str, dict] = {}
+@@ -289,6 +422,8 @@
+         records = data.get("post_integration_audit")
+         if not isinstance(records, dict):
+             return out
++        c04_scr_doc = ((loaded or {}).get("current_v36_c04_screen_records", ({}, None)) or ({}, None))[0]
++        c04_scr_map = c04_scr_doc.get("screens") if isinstance(c04_scr_doc, dict) and isinstance(c04_scr_doc.get("screens"), dict) else {}
+         for slug, rec in records.items():
+             if not isinstance(rec, dict):
+                 continue
+@@ -307,8 +442,11 @@
+                 "tests": _i(rec.get("tests")), "tx_match": tx,
+                 "matches_live_sources": _hash_sources_map_against_disk(impl_root / slug, rec.get("actual_post_integration_source_sha256")),
+                 "fail_stage": None,
+-                "screen_eligible": None, "persistent": None, "screen_reason": None,
+-                "build_ok": None, "meta_unchanged": (not meta_chg) if meta_chg is not None else None,
++                "screen_eligible": _b((c04_scr_map.get(slug) or {}).get("eligible")) if isinstance(c04_scr_map.get(slug), dict) else None,
++                "persistent": _b((c04_scr_map.get(slug) or {}).get("persistent_supported")) if isinstance(c04_scr_map.get(slug), dict) else None,
++                "screen_reason": _s(san, c04_scr_map[slug].get("reason")) if isinstance(c04_scr_map.get(slug), dict) else None,
++                "build_ok": _b((c04_scr_map.get(slug) or {}).get("build_ok")) if isinstance(c04_scr_map.get(slug), dict) else None,
++                "meta_unchanged": (not meta_chg) if meta_chg is not None else None,
+                 "platform_recorded": None,
+             }
+     elif kind == "c04a_final":
+@@ -341,7 +479,11 @@
+                 "source_id": source_id, "evidence_scope": scope,
+                 "outcome": st, "reason_code": rcode, "recorded_status": _s(san, fstatus),
+                 "tests": tests, "tx_match": tx,
+-                "matches_live_sources": None,  # per-file verified hash map not in summary
++                "matches_live_sources": (
++                    _live_sources_match_baseline(impl_root, slug, base_corr)
++                    if (base_corr is not None and data.get("original_repo_files_and_meta_unchanged") is not False and rec.get("meta_unchanged") is not False)
++                    else False
++                ),
+                 "fail_stage": None,
+                 "screen_eligible": scr, "persistent": pers, "screen_reason": None,
+                 "build_ok": _b(rec.get("clean_build_verified")), "meta_unchanged": _b(rec.get("meta_unchanged")),
+@@ -498,6 +640,188 @@
+                 "meta_unchanged": _b(v11.get("meta_unchanged")),
+                 "platform_recorded": _s(san, scr.get("native_platform")) if scr.get("native_platform") else None,
+             }
++    elif kind == "c04l_live_rerun":
++        # Post-integration live rerun on fresh source_files fixtures from current live tree.
++        # Cross-check summary.json + reconciliation_for_e03.json + actual screen.json + raw
++        # calls.json/results.json/fixture meta + live disk hashes. Slugs derived dynamically
++        # from summary per_slug keys (no hardcoded aggregate counts or slug lists).
++        ld = loaded if isinstance(loaded, dict) else {}
++        bc = base_corr if isinstance(base_corr, dict) else {}
++        rr = Path(repo_root).resolve() if repo_root is not None else impl_root.parent.resolve()
++        recon_doc = (ld.get("current_v36_c04l_reconciliation", (None, None)) or (None, None))[0]
++        per_slug = data.get("per_slug") if isinstance(data, dict) and isinstance(data.get("per_slug"), dict) else {}
++        recon_ps = recon_doc.get("per_slug") if isinstance(recon_doc, dict) and isinstance(recon_doc.get("per_slug"), dict) else {}
++        if data.get("complete") is not True or data.get("engine_measure_called") is True or data.get("validate_record_called") is True or data.get("timing_values_recorded") is True:
++            return out
++        parent_rel = Path(desc["path"]).parent
++        pol_sha_summary = data.get("production_policy_sha256")
++        pol_path = rr / "runtimes" / "policy.json"
++        pol_ok = (pol_path.is_file() and sha256_file(pol_path).lower() == str(pol_sha_summary or "").lower()) if pol_sha_summary else True
++        ver_sha_summary = data.get("verify_v35_sha256")
++        for slug in sorted(per_slug.keys()):
++            rec = per_slug.get(slug)
++            rc_entry = recon_ps.get(slug)
++            if not isinstance(rec, dict) or not isinstance(rc_entry, dict) or not pol_ok:
++                continue
++            v11 = rec.get("verify1159") if isinstance(rec.get("verify1159"), dict) else {}
++            scr_in_sum = (rec.get("screen") or {}).get("record") if isinstance((rec.get("screen") or {}).get("record"), dict) else {}
++            # Derive repo-relative screen.json from actual run layout (never trust absolute paths in JSON)
++            scr_file_p = _repo_child(rr, (parent_rel / slug / "screen.json").as_posix())
++            scr_obj = None
++            if scr_file_p is not None and scr_file_p.is_file():
++                try:
++                    scr_obj = json.loads(scr_file_p.read_text(encoding="utf-8"))
++                except (OSError, ValueError):
++                    scr_obj = None
++            fx_ev_parent = _repo_child(rr, (parent_rel / f"{slug}_verify_fixture/work/v35/evidence" / slug).as_posix())
++            fx_impl = _repo_child(rr, (parent_rel / f"{slug}_verify_fixture/implementations" / slug).as_posix())
++            fx_verify_py = _repo_child(rr, (parent_rel / f"{slug}_verify_fixture/tests/verify_v35.py").as_posix())
++            if (rec.get("ok") is not True or v11.get("ok") is not True or v11.get("passed_flag") is not True
++                    or v11.get("transcript_exact_match") is not True or v11.get("failures_count") != 0
++                    or v11.get("verbatim_verify_script_byte_identical") is not True
++                    or _i(v11.get("tests")) is None or not isinstance(v11.get("calls_sha256"), str)
++                    or not isinstance(scr_obj, dict) or scr_obj.get("eligible") is not True
++                    or not isinstance(rc_entry, dict) or rc_entry.get("post_integration_live_rerun_ok") is not True
++                    or rc_entry.get("passed") is not True or rc_entry.get("failures_count") != 0
++                    or rc_entry.get("transcript_exact_match") is not True or rc_entry.get("clean_screen_eligible") is not True
++                    or fx_ev_parent is None or fx_impl is None or fx_verify_py is None
++                    or not fx_ev_parent.is_dir() or not fx_impl.is_dir() or not fx_verify_py.is_file()):
++                continue
++            rps = sorted(fx_ev_parent.glob("*/results.json"))
++            if len(rps) != 1 or not (rps[0].parent / "calls.json").is_file():
++                continue
++            results_p = rps[0]
++            try:
++                rj = json.loads(results_p.read_text(encoding="utf-8"))
++                live_meta_sha = sha256_file(impl_root / slug / "meta.json")
++                fx_meta_sha = sha256_file(fx_impl / "meta.json")
++                calls_sha = sha256_file(results_p.parent / "calls.json")
++                vpy_sha = sha256_file(fx_verify_py)
++            except (OSError, ValueError):
++                continue
++            rj_src = rj.get("sources") if isinstance(rj.get("sources"), dict) and rj["sources"] else {}
++            reg = bc.get(slug) if isinstance(bc.get(slug), dict) else {}
++            ok_calls = (calls_sha.lower() == str(v11.get("calls_sha256")).lower()
++                        and calls_sha.lower() == str(rc_entry.get("rerun_calls_json_sha256_recomputed") or "").lower()
++                        and (not reg.get("transcript_sha256") or calls_sha.lower() == str(reg.get("transcript_sha256")).lower())
++                        and (not v11.get("historical_transcript_sha256") or calls_sha.lower() == str(v11.get("historical_transcript_sha256")).lower()))
++            ok_meta_chain = (fx_meta_sha == live_meta_sha
++                             and live_meta_sha.lower() == str(rc_entry.get("current_live_meta_sha256") or "").lower()
++                             and v11.get("fixture_meta_equal_live_meta") is not False)
++            ok_src_chain = (_hash_sources_map_against_disk(fx_impl, rj_src) is True
++                            and _hash_sources_map_against_disk(impl_root / slug, rj_src) is True
++                            and isinstance(rc_entry.get("current_live_sources_sha256"), dict)
++                            and {k: v.lower() for k, v in rj_src.items()} == {k: str(v).lower() for k, v in rc_entry["current_live_sources_sha256"].items()}
++                            and v11.get("results_sources_equal_live_sources") is not False
++                            and v11.get("fixture_sources_equal_live_sources_now") is not False)
++            ok_counts = (rj.get("passed") is True and rj.get("tests") == v11.get("tests") == rc_entry.get("tests_rerun")
++                         and (not reg.get("tests") or rj.get("tests") == reg.get("tests")) and not (rj.get("failures") or []))
++            ok_verbatim = (vpy_sha.lower() == str(ver_sha_summary or vpy_sha).lower())
++            currency_ok = bool(ok_calls and ok_meta_chain and ok_src_chain and ok_counts and ok_verbatim and scr_in_sum.get("eligible") == scr_obj.get("eligible") and scr_in_sum.get("persistent_supported") == scr_obj.get("persistent_supported"))
++            rc_recon_key = "current_v36_c04l_reconciliation"
++            extra_reasons = [{
++                "code": "post_integration_live_rerun_supersedes_staged_history",
++                "detail": "Post-integration live rerun verified on current live source_files fixtures; earlier staged-only verification retained as superseded history and not counted again. Non-timing only; no metric admission.",
++                "source_ref": rc_recon_key if rc_recon_key in ld else None,
++            }] if currency_ok else []
++            out[slug] = {
++                "source_id": source_id, "evidence_scope": scope,
++                "outcome": "passed" if currency_ok else "unknown",
++                "reason_code": "verified_pass_in_source" if currency_ok else "no_completed_v36_acceptance_record_supplied",
++                "recorded_status": _s(san, data.get("mode")) if isinstance(data.get("mode"), str) else None,
++                "tests": _i(v11.get("tests")), "tx_match": bool(currency_ok and ok_calls),
++                "matches_live_sources": currency_ok,
++                "fail_stage": None,
++                "screen_eligible": _b(scr_obj.get("eligible")) if currency_ok else None,
++                "persistent": _b(scr_obj.get("persistent_supported")) if currency_ok else None,
++                "screen_reason": _s(san, scr_obj.get("reason")) if currency_ok else None,
++                "build_ok": _b(scr_obj.get("build_ok")) if currency_ok else _b(scr_in_sum.get("build_ok")),
++                "meta_unchanged": (live_meta_sha.lower() == str(reg.get("meta_sha256", "")).lower()) if currency_ok and reg else None,
++                "platform_recorded": _s(san, scr_obj.get("native_platform")) if scr_obj.get("native_platform") else None,
++                "extra_reasons": extra_reasons,
++                "extra_source_refs": [rc_recon_key] if rc_recon_key in ld else [],
++            }
++    elif kind in ("c04i_staged_summary", "c04j_staged_summary"):
++        # Staged-byte acceptance later integrated byte-identically: verify hash chain
++        # summary + actual fixture results/calls -> fixture meta/sources vs live meta/sources
++        # -> staged files == live files -> promotion record == live hashes. Missing files on a
++        # clean clone skip the record (downstream unknown); hash mismatches set currency False.
++        slug = desc.get("slug")
++        bc = base_corr if isinstance(base_corr, dict) else {}
++        ld = loaded if isinstance(loaded, dict) else {}
++        rr = Path(repo_root).resolve() if repo_root is not None else impl_root.parent.resolve()
++        scr_obj = (ld.get(desc.get("screen_source_key"), (None, None)) or (None, None))[0]
++        promo_obj = (ld.get(desc.get("promotion_source_key"), (None, None)) or (None, None))[0]
++        v11 = data.get("verify1159") if isinstance(data, dict) and isinstance(data.get("verify1159"), dict) else {}
++        tx_expected = v11.get("calls_sha256")
++        if (not slug or not isinstance(scr_obj, dict) or not isinstance(promo_obj, dict)
++                or data.get("ok") is not True or data.get("complete") is not True
++                or v11.get("passed_flag") is not True or v11.get("transcript_exact_match") is not True
++                or v11.get("failures_count") != 0 or _i(v11.get("tests")) is None or not isinstance(tx_expected, str)):
++            return out
++        parent_rel = Path(desc["path"]).parent
++        ev_parent = _repo_child(rr, (parent_rel / "verify_fixture/work/v35/evidence" / slug).as_posix())
++        fx_impl = _repo_child(rr, (parent_rel / "verify_fixture/implementations" / slug).as_posix())
++        staged_dir = _repo_child(rr, desc.get("staged_dir") or "")
++        if ev_parent is None or fx_impl is None or staged_dir is None or not ev_parent.is_dir() or not staged_dir.is_dir():
++            return out
++        rps = sorted(ev_parent.glob("*/results.json"))
++        if len(rps) != 1 or not (rps[0].parent / "calls.json").is_file() or not (fx_impl / "meta.json").is_file():
++            return out
++        results_p = rps[0]
++        try:
++            rj = json.loads(results_p.read_text(encoding="utf-8"))
++            live_meta_sha = sha256_file(impl_root / slug / "meta.json")
++            fx_meta_sha = sha256_file(fx_impl / "meta.json")
++            calls_sha = sha256_file(results_p.parent / "calls.json")
++            live_meta_obj = json.loads((impl_root / slug / "meta.json").read_text(encoding="utf-8-sig"))
++            live_sf = set(live_meta_obj.get("source_files") or [])
++        except (OSError, ValueError):
++            return out
++        rj_src = rj.get("sources") if isinstance(rj.get("sources"), dict) and rj["sources"] else {}
++        reg_tx = (bc.get(slug) or {}).get("transcript_sha256") if isinstance(bc.get(slug), dict) else None
++        ok_calls = (calls_sha.lower() == tx_expected.lower() and (not reg_tx or calls_sha.lower() == str(reg_tx).lower()))
++        ok_results = (rj.get("passed") is True and rj.get("tests") == v11.get("tests") and not (rj.get("failures") or [])
++                      and bool(rj_src) and set(rj_src.keys()) == live_sf)
++        ok_fixture_hashes = (fx_meta_sha == live_meta_sha
++                             and _hash_sources_map_against_disk(fx_impl, rj_src) is True
++                             and _hash_sources_map_against_disk(impl_root / slug, rj_src) is True)
++        ok_staged_eq_live = True
++        # Staging dir holds changed staged files (e.g. meta.json + build.js, or run_st.py only);
++        # unchanged core sources are verified via fixture/live rj_src chain above.
++        allowed_staged_names = set(rj_src.keys()) | {"meta.json"}
++        staged_non_diff = [p for p in staged_dir.iterdir() if p.is_file() and not p.name.endswith(".diff")]
++        if not staged_non_diff:
++            ok_staged_eq_live = False
++        for sp in staged_non_diff:
++            if sp.name not in allowed_staged_names or sha256_file(sp) != sha256_file(impl_root / slug / sp.name):
++                ok_staged_eq_live = False
++        ok_promo = _promotion_hashes_match(promo_obj, slug, impl_root / slug, staged_dir, rr)
++        currency_ok = bool(ok_calls and ok_results and ok_fixture_hashes and ok_staged_eq_live and ok_promo)
++        tx_ok = bool(calls_sha.lower() == tx_expected.lower() and ok_results and v11.get("transcript_exact_match") is True)
++        promo_key = desc.get("promotion_source_key")
++        extra_reasons = [{
++            "code": "staged_bytes_promoted_exact_pending_live_rerun",
++            "detail": "Acceptance ran on staged isolated fixture bytes later promoted byte-identically to live (hashes verified equal). Not a post-integration live rerun; non-timing only.",
++            "source_ref": promo_key if promo_key in ld else None,
++        }] if currency_ok else []
++        out[slug] = {
++            "source_id": source_id, "evidence_scope": scope,
++            "outcome": "passed" if tx_ok else "unknown",
++            "reason_code": "verified_pass_in_source" if tx_ok else "no_completed_v36_acceptance_record_supplied",
++            "recorded_status": _s(san, desc.get("recorded_status_label") or "PASS_STAGED_ONLY"),
++            "tests": _i(v11.get("tests")), "tx_match": tx_ok,
++            "matches_live_sources": currency_ok,
++            "fail_stage": None,
++            "screen_eligible": _b(scr_obj.get("eligible")) if currency_ok else None,
++            "persistent": _b(scr_obj.get("persistent_supported")) if currency_ok else None,
++            "screen_reason": _s(san, scr_obj.get("reason")) if currency_ok else None,
++            "build_ok": _b(scr_obj.get("build_ok")) if currency_ok else None,
++            "meta_unchanged": ((fx_meta_sha.lower() == str((bc.get(slug) or {}).get("meta_sha256", "")).lower()) if currency_ok else None),
++            "platform_recorded": _s(san, scr_obj.get("native_platform")) if scr_obj.get("native_platform") else None,
++            "extra_reasons": extra_reasons,
++            "extra_source_refs": [promo_key] if promo_key in ld else [],
++        }
+     return out
+ 
+ 
+@@ -566,7 +890,7 @@
+         desc = descs.get(key)
+         if not desc or key not in loaded:
+             continue
+-        current_by_source[key] = _extract_current_from_source(key, desc, loaded[key][0], repo / "implementations", san)
++        current_by_source[key] = _extract_current_from_source(key, desc, loaded[key][0], repo / "implementations", san, base_corr=base_corr, loaded=loaded, repo_root=repo)
+ 
+     # Environment definitions (one per baseline, one per current evidence source, one for unrecorded current).
+     env_defs: dict[str, dict] = {
+@@ -807,6 +1131,23 @@
+                 "detail": "Recorded verified source hashes differ from current working-tree source bytes; verification applied to those recorded bytes, not current disk.",
+                 "source_ref": crec["source_id"],
+             })
++        if crec is not None and crec.get("extra_reasons"):
++            for er in crec["extra_reasons"]:
++                current_reasons.append({"code": er["code"], "detail": er["detail"], "source_ref": er["source_ref"]})
++        pol_desktop = {str(x).lower() for x in (policy.get("desktopExclusions") or []) if isinstance(x, str)} if isinstance(policy, dict) else set()
++        pol_blocked = [str(x).lower() for x in (policy.get("blockedExecutions") or []) if isinstance(x, str)] if isinstance(policy, dict) else []
++        if slug.lower() in pol_desktop or any(slug.lower() in b for b in pol_blocked):
++            current_reasons.append({
++                "code": "rebol_live_quarantine" if slug.lower() == "rebol" else "desktop_or_token_execution_excluded",
++                "detail": ("Policy records REBOL live quarantine/exclusion; live REBOL execution and probes stay blocked and unverified." if slug.lower() == "rebol" else "Policy desktopExclusions/blockedExecutions records execution restrictions for this slug/token (live acceptance is never inferred from policy flags)."),
++                "source_ref": "current_v36_policy" if "current_v36_policy" in provenance_sources else None,
++            })
++        if slug == "squirrel" and crec is None:
++            current_reasons.append({
++                "code": "staged_only_not_currently_integrated",
++                "detail": "Squirrel V3.6 candidates remain staged only and unpromoted; current live acceptance stays unknown rather than inferred from staged evidence.",
++                "source_ref": "current_v36_policy" if "current_v36_policy" in provenance_sources else None,
++            })
+         if scr_el is None:
+             current_reasons.append({
+                 "code": "no_v36_screen_record_supplied",
+@@ -814,7 +1155,8 @@
+                 "source_ref": None,
+             })
+ 
+-        cur_refs = [r for r in [c_src_ref, tc_src_ref, rt_src_ref, "current_v36_policy" if "current_v36_policy" in provenance_sources else None, mkey] if r and r in provenance_sources]
++        extra_cur_refs = [x for x in (crec.get("extra_source_refs") or []) if x in provenance_sources] if crec is not None else []
++        cur_refs = [r for r in ([c_src_ref, tc_src_ref, rt_src_ref, "current_v36_policy" if "current_v36_policy" in provenance_sources else None, mkey] + extra_cur_refs) if r and r in provenance_sources]
+ 
+         current_block = {
+             "source_currency": {

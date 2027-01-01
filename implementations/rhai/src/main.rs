@@ -47,9 +47,35 @@ fn is_ascii_blank(line: &str) -> bool {
         .all(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c'))
 }
 
+// Worker thread native stack reserve: 64 MiB (64x the ~1 MiB default main-thread stack).
+// Virtual reserve on Windows is committed on demand (only touched pages consume RAM).
+const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
+
 fn main() -> ExitCode {
+    let handle = match std::thread::Builder::new()
+        .name("polycalc-engine".to_string())
+        .stack_size(WORKER_STACK_BYTES)
+        .spawn(run)
+    {
+        Ok(handle) => handle,
+        Err(e) => {
+            eprintln!("failed to start calculator worker thread: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    match handle.join() {
+        Ok(code) => code,
+        Err(_) => {
+            eprintln!("calculator worker thread panicked");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run() -> ExitCode {
     let mut engine = Engine::new();
-    engine.set_max_call_levels(128);
+    engine.set_max_call_levels(512);
     engine.set_max_operations(2_000_000);
     register_natives(&mut engine);
 

@@ -1,0 +1,237 @@
+diff --git a/implementations/modula-2/build.sh b/implementations/modula-2/build.sh
+--- a/implementations/modula-2/build.sh
++++ b/implementations/modula-2/build.sh
+@@ -5,7 +5,7 @@
+ # unversioned libm2*.so links, per-library DEFINITION layout via mapmods.py).
+ set -e
+ HERE="$(cd "$(dirname "$0")" && pwd)"
+-REPO="$(cd "$HERE/../.." && pwd)"
++REPO="${1:-$(cd "$HERE/../.." && pwd)}"
+ V="$REPO/.tools/v35/linux/usr"
+ LIBEXEC="$V/libexec/gcc/x86_64-linux-gnu/13"
+ export PATH="$V/bin:$PATH"
+diff --git a/implementations/modula-2/build_wsl.py b/implementations/modula-2/build_wsl.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/modula-2/build_wsl.py
+@@ -0,0 +1,78 @@
++"""Host launcher to run Linux build.sh inside explicit WSL2 Ubuntu (B06 executes builds).
++
++Locates checkout root via markers on script/PATH ancestors so temp-sandbox copies do not
++rely on `HERE/../..` repo-relative layout. Never uses default docker-desktop WSL distro.
++"""
++from __future__ import annotations
++
++import os
++import pathlib
++import re
++import subprocess
++import sys
++
++ROOT_MARKER_REL = '.tools/v35/linux/usr/bin/gm2-13'
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    try:
++        first = pathlib.Path(__file__).parent if script_dir is None else pathlib.Path(script_dir)
++        first = first.resolve()
++    except OSError:
++        first = pathlib.Path(os.path.abspath(str(first)))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            try:
++                starts.append(pathlib.Path(entry).resolve())
++            except OSError:
++                continue
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        cur = s
++        while True:
++            key = os.path.normcase(str(cur))
++            if key not in seen:
++                seen.add(key)
++                try:
++                    if (cur / marker).exists():
++                        return cur
++                except OSError:
++                    pass
++            if cur.parent == cur:
++                break
++            cur = cur.parent
++    return None
++
++
++def main() -> int:
++    here = pathlib.Path(__file__).resolve().parent
++    build_sh = here / "build.sh"
++    if not build_sh.is_file():
++        sys.stderr.write("Error: build.sh missing beside build_wsl.py\n")
++        return 1
++    root = find_project_root()
++    if root is None:
++        sys.stderr.write("Error: project root overlay not found via script/PATH ancestors\n")
++        return 1
++    wsl_sh = win_to_wsl_path(str(build_sh.resolve()))
++    wsl_root = win_to_wsl_path(str(root.resolve()))
++    cmd = ["wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env", *["LD_LIBRARY_PATH=" + win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib/x86_64-linux-gnu"))], "/bin/bash", wsl_sh, wsl_root]
++    proc = subprocess.run(cmd, cwd=str(here))
++    return proc.returncode
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/implementations/modula-2/meta.json b/implementations/modula-2/meta.json
+--- a/implementations/modula-2/meta.json
++++ b/implementations/modula-2/meta.json
+@@ -4,9 +4,21 @@
+   "slug": "modula-2",
+   "implementation_version": "1.0.0",
+   "source": "calc.mod",
+-  "source_files": ["calc.mod", "libm.def", "libc.def", "build.sh", "mapmods.py", "run.py"],
+-  "build": [["bash", "build.sh"]],
+-  "run": [["python3", "run.py"]],
++  "source_files": [
++    "calc.mod",
++    "libm.def",
++    "libc.def",
++    "build.sh",
++    "mapmods.py",
++    "run.py",
++    "build_wsl.py"
++  ],
++  "build": [
++    ["py", "-3", "build_wsl.py"]
++  ],
++  "run": [
++    ["py", "-3", "run.py"]
++  ],
+   "toolchain": ["python3"],
+   "status": "done",
+   "supported": [
+diff --git a/implementations/modula-2/run.py b/implementations/modula-2/run.py
+--- a/implementations/modula-2/run.py
++++ b/implementations/modula-2/run.py
+@@ -1,34 +1,90 @@
+-#!/usr/bin/env python3
+-"""Thin process bridge for the Modula-2 implementation of Polycalc.
++"""Sandbox-safe WSL2 Ubuntu runtime launcher (no compilation, no semantics change).
+ 
+-All calculator logic lives in calc.mod (compiled to ./calc by build.sh).
+-This launcher only forwards argv/stdin/stdout/stderr/exit code and sets
+-LD_LIBRARY_PATH so the gm2 runtime libraries from the bundled WSL
+-overlay (.tools/v35/linux) can be loaded.
++Runs the calculator binary inside explicit WSL distro `Ubuntu` via `wsl.exe -d Ubuntu
++--exec` (never default `docker-desktop` and never native Windows execution of Linux ELF),
++with Linux-side LD_LIBRARY_PATH from project overlay discovered via script/PATH ancestors.
+ """
++from __future__ import annotations
++
+ import os
++import pathlib
++import re
+ import subprocess
+ import sys
+-from pathlib import Path
+ 
+-HERE = Path(__file__).resolve().parent
+-REPO_ROOT = HERE.parents[1]
+-CALC = HERE / "calc"
+-OVERLAY_LIB = REPO_ROOT / ".tools" / "v35" / "linux" / "usr" / "lib" / "x86_64-linux-gnu"
+-OVERLAY_LIB2 = REPO_ROOT / ".tools" / "v35" / "linux" / "usr" / "lib"
++
++ROOT_MARKER_REL = '.tools/v35/linux/usr/lib/x86_64-linux-gnu/libm2cor.so.18'
++
++
++def win_to_wsl_path(path_str: str) -> str:
++    s = str(path_str).replace("\\", "/")
++    if s.startswith("/mnt/"):
++        return s
++    m = re.match(r"^([A-Za-z]):/(.*)$", s)
++    if m:
++        return "/mnt/" + m.group(1).lower() + "/" + m.group(2)
++    return s
++
++
++def _safe_resolve(p: pathlib.Path) -> pathlib.Path:
++    try:
++        return p.resolve()
++    except OSError:
++        return pathlib.Path(os.path.abspath(str(p)))
++
++
++def _ancestors(p: pathlib.Path):
++    cur = p
++    while True:
++        yield cur
++        parent = cur.parent
++        if parent == cur:
++            break
++        cur = parent
++
++
++def find_project_root(script_dir=None, env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    first = _safe_resolve(pathlib.Path(__file__).parent if script_dir is None else pathlib.Path(script_dir))
++    starts = [first]
++    for entry in (env_map.get("PATH", "") or "").split(os.pathsep):
++        if entry.strip():
++            starts.append(_safe_resolve(pathlib.Path(entry)))
++    seen = set()
++    marker = pathlib.Path(ROOT_MARKER_REL)
++    for s in starts:
++        for anc in _ancestors(s):
++            key = os.path.normcase(str(anc))
++            if key in seen:
++                continue
++            seen.add(key)
++            try:
++                if (anc / marker).exists():
++                    return anc
++            except OSError:
++                continue
++    return None
++
++
++def build_wsl_env_argv(linux_env, linux_argv) -> list[str]:
++    return ["wsl.exe", "-d", "Ubuntu", "--exec", "/usr/bin/env"] + [f"{k}={v}" for k, v in linux_env] + [str(x) for x in linux_argv]
+ 
+ 
+ def main() -> int:
+-    if not CALC.is_file():
++    here = pathlib.Path(__file__).resolve().parent
++    exe = here / "calc"
++    if not exe.is_file():
+         sys.stderr.write("Error: syntax\n")
+         return 1
+-    env = dict(os.environ)
+-    parts = [str(OVERLAY_LIB), str(OVERLAY_LIB2)]
+-    if env.get("LD_LIBRARY_PATH"):
+-        parts.append(env["LD_LIBRARY_PATH"])
+-    env["LD_LIBRARY_PATH"] = os.pathsep.join(parts)
+-    result = subprocess.run([str(CALC), *sys.argv[1:]], env=env)
+-    return result.returncode
++    root = find_project_root()
++    if root is None:
++        sys.stderr.write("Error: project overlay root not found\n")
++        return 1
++    ld = win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib/x86_64-linux-gnu")) + ":" + win_to_wsl_path(str(root / ".tools/v35/linux/usr/lib"))
++    linux_exe = win_to_wsl_path(str(exe.resolve()))
++    cmd = build_wsl_env_argv([("LD_LIBRARY_PATH", ld)], [linux_exe, *sys.argv[1:]])
++    proc = subprocess.run(cmd)
++    return proc.returncode
+ 
+ 
+ if __name__ == "__main__":

@@ -1,0 +1,132 @@
+diff --git a/implementations/bash/meta.json b/implementations/bash/meta.json
+--- a/implementations/bash/meta.json
++++ b/implementations/bash/meta.json
+@@ -5,13 +5,11 @@
+   "implementation_version": "1.0.0",
+   "source": "calc",
+   "source_files": [
+-    "calc"
++    "calc",
++    "run.py"
+   ],
+   "run": [
+-    [
+-      "bash",
+-      "calc"
+-    ]
++    ["py", "-3", "run.py"]
+   ],
+   "build": null,
+   "toolchain": [
+diff --git a/implementations/bash/run.py b/implementations/bash/run.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/bash/run.py
+@@ -0,0 +1,107 @@
++"""Portable Git Bash launcher for Bash calculator (avoids System32 WSL bash.exe stub).
++
++Finds Git for Windows / MSYS bash.exe (never Windows System32 bash.exe which enters the
++default WSL distro docker-desktop and fails to find /bin/bash), prepends Git usr/bin and bin
++so `awk` and coreutils resolve, then runs the original `bash calc <args...>` command.
++"""
++from __future__ import annotations
++
++import os
++import pathlib
++import subprocess
++import sys
++
++
++def _safe_resolve(p: pathlib.Path) -> pathlib.Path:
++    try:
++        return p.resolve()
++    except OSError:
++        return pathlib.Path(os.path.abspath(str(p)))
++
++
++def _is_wsl_launcher_stub(p: pathlib.Path) -> bool:
++    low = str(p).lower().replace("/", "\\")
++    parts = low.split("\\")
++    if p.name.lower() != "bash.exe":
++        return False
++    return ("system32" in parts or "syswow64" in parts or "windowsapps" in parts)
++
++
++def _git_dirs_for_bash(bash_path: pathlib.Path) -> list[str]:
++    bp = _safe_resolve(bash_path)
++    dirs = []
++    # Git layout: <root>/usr/bin/bash.exe or <root>/bin/bash.exe.
++    if bp.parent.name.lower() == "bin" and bp.parent.parent.name.lower() == "usr":
++        usr_bin = bp.parent
++        git_root = bp.parent.parent.parent
++        bin_dir = git_root / "bin"
++    elif bp.parent.name.lower() == "bin":
++        bin_dir = bp.parent
++        usr_bin = bin_dir.parent / "usr" / "bin"
++    else:
++        return []
++    for d in (usr_bin, bin_dir):
++        if d.is_dir() and str(d) not in dirs:
++            dirs.append(str(d))
++    return dirs
++
++
++def find_git_bash(env=None) -> pathlib.Path | None:
++    env_map = env if env is not None else os.environ
++    path_val = env_map.get("PATH", "") or ""
++    candidates: list[pathlib.Path] = []
++    for entry in path_val.split(os.pathsep):
++        if not entry.strip():
++            continue
++        cand = pathlib.Path(entry) / "bash.exe"
++        try:
++            if cand.is_file() and not _is_wsl_launcher_stub(cand):
++                candidates.append(cand)
++        except OSError:
++            continue
++    # Prefer explicit Git/MSYS-looking paths over any non-WSL bash first.
++    candidates.sort(key=lambda p: (0 if ("git" in [x.lower() for x in p.parts] or "msys" in [x.lower() for x in p.parts]) else 1, len(str(p))))
++
++    pf_dirs = []
++    has_explicit_pf_key = False
++    for pf_key in ("ProgramFiles", "ProgramFiles(x86)"):
++        pf = env_map.get(pf_key)
++        if pf:
++            has_explicit_pf_key = True
++            if pf not in pf_dirs:
++                pf_dirs.append(pf)
++    if not pf_dirs and not has_explicit_pf_key:
++        # Policy-sanitized run_env strips ProgramFiles; SystemRoot IS allowlisted.
++        sysroot = env_map.get("SystemRoot")
++        if sysroot:
++            drive = os.path.splitdrive(os.path.abspath(sysroot))[0]
++            if drive:
++                pf_dirs.append(drive + os.sep + "Program Files")
++    for pf in pf_dirs:
++        for rel in (pathlib.Path("Git") / "usr" / "bin" / "bash.exe", pathlib.Path("Git") / "bin" / "bash.exe"):
++            c = pathlib.Path(pf) / rel
++            try:
++                if c.is_file():
++                    candidates.append(c)
++            except OSError:
++                continue
++    for cand in candidates:
++        if cand.is_file() and not _is_wsl_launcher_stub(cand):
++            return _safe_resolve(cand)
++    return None
++
++
++def main() -> int:
++    b = find_git_bash()
++    if b is None:
++        sys.stderr.write("Error: Git Bash (MSYS bash.exe, not System32 WSL bash.exe) not found; check PATH or ProgramFiles\n")
++        return 1
++    env = os.environ.copy()
++    extra_dirs = _git_dirs_for_bash(b)
++    env["PATH"] = os.pathsep.join(extra_dirs + ([env["PATH"]] if env.get("PATH") else []))
++    proc = subprocess.run([str(b), "calc", *sys.argv[1:]], env=env)
++    return proc.returncode
++
++
++if __name__ == "__main__":
++    sys.exit(main())

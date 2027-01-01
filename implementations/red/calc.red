@@ -697,7 +697,7 @@ calc-format: func [x /local s epos mant expo] [
 
 ; ---- Expression evaluation ----
 
-calc-eval-core: func [text /local n toks t1 t2 t3 name len val result] [
+calc-eval-core: func [text /local n toks t1 t2 t3 name len val result pbal tk] [
     text: calc-trim text
     n: length? text
     if n = 0 [calc-fail "syntax"]
@@ -746,6 +746,15 @@ calc-eval-core: func [text /local n toks t1 t2 t3 name len val result] [
     ]
     toks: calc-tokenize text
     if (length? toks) = 0 [calc-fail "syntax"]
+    ; Iterative parenthesis-balance pre-check: unbalanced input is syntax, never overflow.
+    ; Prevents deep unclosed parens from exhausting recursive parser stack before EOF check.
+    pbal: 0
+    foreach tk toks [
+        if tk/1 = tk-lparen [pbal: pbal + 1]
+        if tk/1 = tk-rparen [pbal: pbal - 1]
+        if pbal < 0 [calc-fail "syntax"]
+    ]
+    if pbal <> 0 [calc-fail "syntax"]
     p-tokens: toks
     p-len: length? toks
     p-pos: 1

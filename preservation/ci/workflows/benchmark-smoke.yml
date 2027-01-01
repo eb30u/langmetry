@@ -1,0 +1,73 @@
+name: Benchmark Smoke
+
+# Fast smoke test of the benchmark engine + report generator on pull requests.
+# Results come from shared GitHub-hosted runners in dev/quick mode and are
+# INDICATIVE ONLY -- never treat them as official benchmark numbers.
+
+on:
+  pull_request:
+    paths:
+      - 'benchmarks/**'
+      - 'implementations/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - '.github/actions/**'
+      - '.github/workflows/benchmark-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Benchmark smoke (dev, quick)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup toolchains
+        uses: ./.github/actions/setup-toolchains
+
+      - name: Benchmark smoke - Python (dev, quick)
+        run: python3 benchmarks/runner/bench.py --lang python --mode dev --quick --no-report
+
+      - name: Benchmark smoke - JavaScript (dev, quick)
+        run: python3 benchmarks/runner/bench.py --lang javascript --mode dev --quick --no-report
+
+      - name: Validate benchmark report generator
+        run: |
+          if [ -f benchmarks/results/latest.json ]; then
+            python3 benchmarks/runner/report.py \
+              --results benchmarks/results/latest.json \
+              --out-dir /tmp/bench-reports
+            echo "Report files:"
+            ls -la /tmp/bench-reports
+          else
+            echo "::warning::benchmarks/results/latest.json was not produced by --no-report runs; exercising the full bench.py -> report pipeline instead."
+            python3 benchmarks/runner/bench.py --lang python --mode dev --quick
+          fi
+
+      - name: Write run summary
+        if: always()
+        run: |
+          {
+            echo "### Benchmark smoke run"
+            echo ""
+            echo "- Mode: \`dev\`, \`--quick\`, shared GitHub-hosted runner (ubuntu-latest)"
+            echo "- Languages: python, javascript"
+            echo "- Status: \`${{ job.status }}\`"
+            echo ""
+            echo "> **Note:** these numbers are CI/dev smoke-test indicative only and are not comparable"
+            echo "> to official benchmark measurements, which require dedicated controlled hardware."
+          } >> "$GITHUB_STEP_SUMMARY"

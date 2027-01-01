@@ -10,7 +10,7 @@ AngelScript implementation of the Polycalc expression evaluator.
 Requires the local `g++` toolchain and the prebuilt AngelScript library at `.tools/v35/angelscript/build/libangelscript.a`. From this directory:
 
 ```powershell
-. 'D:\Polycalc\env.ps1'
+. '.\env.ps1'
 g++ -O2 -std=c++17 -I ../../.tools/v35/angelscript/sdk/angelscript/include -I ../../.tools/v35/angelscript/sdk/add_on/scriptstdstring -I ../../.tools/v35/angelscript/sdk/add_on/scriptmath host.cpp ../../.tools/v35/angelscript/build/libangelscript.a -o calc_host.exe -static-libgcc -static-libstdc++ -lws2_32
 ```
 

@@ -1,0 +1,127 @@
+name: Setup toolchains
+description: >-
+  Install the toolchains required by Polycalc implementations on ubuntu-latest
+  (Node.js, Rust, Java, .NET). PowerShell (pwsh) and gcc/g++ ship with the
+  ubuntu-latest runner image and are only verified here.
+
+inputs:
+  node-version:
+    description: >-
+      Node.js version. 22.x (>= 22.18) can execute erasable TypeScript files
+      directly via `node calc.ts`, which the typescript implementation uses.
+    required: false
+    default: '22'
+  java-version:
+    description: Temurin JDK version used to compile/run the Java implementation.
+    required: false
+    default: '17'
+  dotnet-version:
+    description: .NET SDK version used to build/run the C# implementation.
+    required: false
+    default: '8.0.x'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Setup Rust (stable)
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Setup Java (Temurin)
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+
+    - name: Ensure PowerShell (pwsh) is available
+      shell: bash
+      run: |
+        if ! command -v pwsh >/dev/null 2>&1; then
+          echo "pwsh not found on PATH; installing PowerShell via snap"
+          sudo snap install powershell --classic
+        fi
+        pwsh --version
+
+    - name: Install apt toolchains (Go, Ruby, Lua, PHP, Groovy, Julia, Pascal, Fortran, Elixir)
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends golang-go ruby lua5.4 php-cli groovy perl julia fp-compiler gfortran elixir erlang nim swi-prolog r-base rakudo tcl haxe
+        npm install -g coffeescript livescript elm rescript purs spago || true
+        python3 -m pip install --user hy || true
+        go version
+        ruby --version
+        lua5.4 -v || lua -v || true
+        php --version | head -n 1
+        groovy --version | head -n 1 || true
+        perl --version | head -n 2
+        julia --version || true
+        fpc -iV || true
+        gfortran --version | head -n 1 || true
+        elixir --version | tail -n 1 || true
+
+    - name: Install additional apt toolchains (best effort)
+      shell: bash
+      run: |
+        for pkg in gnucobol gnat racket neko crystal; do
+          sudo apt-get install -y --no-install-recommends "$pkg" || true
+        done
+        command -v cobc || true
+        command -v gnatmake || true
+        command -v racket || true
+        command -v neko || true
+        command -v crystal || true
+        command -v hy || true
+        command -v lsc || true
+        command -v elm || true
+        command -v rescript || true
+        command -v purs || true
+        command -v spago || true
+
+    - name: Install extra toolchains (Dart, Scala CLI, Gleam, Babashka, Kotlin)
+      shell: bash
+      run: |
+        set +e
+        # Dart SDK
+        curl -fsSL -o /tmp/dart.zip https://storage.googleapis.com/dart-archive/channels/stable/release/latest/sdk/dartsdk-linux-x64-release.zip && sudo unzip -q /tmp/dart.zip -d /opt && echo "/opt/dart-sdk/bin" >> "$GITHUB_PATH"
+        # Scala CLI
+        curl -fsSL https://scala-cli.virtuslab.org/get | sh && echo "$HOME/.local/share/scala-cli/bin" >> "$GITHUB_PATH"
+        # Gleam
+        curl -fsSL https://gleam.run/install.sh | sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        # Babashka
+        curl -fsSL -o /tmp/bb-install https://raw.githubusercontent.com/babashka/babashka/master/install && chmod +x /tmp/bb-install && sudo /tmp/bb-install --dir /usr/local/bin
+        # Kotlin compiler (latest release zip)
+        KOTLIN_URL=$(curl -fsSL https://api.github.com/repos/JetBrains/kotlin/releases/latest | grep -o 'https://[^"]*kotlin-compiler-[0-9.]*\.zip' | head -n 1)
+        if [ -n "$KOTLIN_URL" ]; then curl -fsSL -o /tmp/kotlin.zip "$KOTLIN_URL" && sudo unzip -q /tmp/kotlin.zip -d /opt && echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"; fi
+        # Zig (download index)
+        ZIG_URL=$(curl -fsSL https://ziglang.org/download/index.json | python3 -c "import json,sys; d=json.load(sys.stdin); k=[x for x in d if x and x[0].isdigit()][0]; print(d[k]['x86_64-linux']['tarball'])")
+        if [ -n "$ZIG_URL" ]; then curl -fsSL -o /tmp/zig.tar.xz "$ZIG_URL" && mkdir -p /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 && echo "/opt/zig" >> "$GITHUB_PATH"; fi
+        echo "Extra toolchain installation attempted (missing tools are reported as unavailable by the test engine)."
+
+    - name: Show toolchain versions
+      shell: bash
+      run: |
+        echo "python3: $(python3 --version 2>&1 || echo missing)"
+        echo "node:    $(node --version 2>&1 || echo missing)"
+        echo "rustc:   $(rustc --version 2>&1 || echo missing)"
+        echo "java:    $(java -version 2>&1 | head -n 1 || echo missing)"
+        echo "javac:   $(javac -version 2>&1 || echo missing)"
+        echo "dotnet:  $(dotnet --version 2>&1 || echo missing)"
+        echo "pwsh:    $(pwsh --version 2>&1 || echo missing)"
+        echo "gcc:     $(gcc --version 2>&1 | head -n 1 || echo missing)"
+        echo "g++:     $(g++ --version 2>&1 | head -n 1 || echo missing)"
+        echo "go:      $(go version 2>&1 || echo missing)"
+        echo "ruby:    $(ruby --version 2>&1 || echo missing)"
+        echo "lua:     $(lua -v 2>&1 || lua5.4 -v 2>&1 || echo missing)"
+        echo "php:     $(php --version 2>&1 | head -n 1 || echo missing)"
+        echo "groovy:  $(groovy --version 2>&1 | head -n 1 || echo missing)"
+        echo "perl:    $(perl --version 2>&1 | sed -n '2p' || echo missing)"

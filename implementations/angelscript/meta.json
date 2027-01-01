@@ -4,21 +4,12 @@
   "slug": "angelscript",
   "implementation_version": "1.0.0",
   "source": "calc.as",
-  "source_files": ["calc.as", "host.cpp"],
+  "source_files": ["calc.as", "host.cpp", "build.py"],
   "run": [
     ["./calc_host.exe"]
   ],
   "build": [
-    [
-      "g++", "-O2", "-std=c++17",
-      "-I", "../../.tools/v35/angelscript/sdk/angelscript/include",
-      "-I", "../../.tools/v35/angelscript/sdk/add_on/scriptstdstring",
-      "-I", "../../.tools/v35/angelscript/sdk/add_on/scriptmath",
-      "host.cpp",
-      "../../.tools/v35/angelscript/build/libangelscript.a",
-      "-o", "calc_host.exe",
-      "-static-libgcc", "-static-libstdc++", "-lws2_32"
-    ]
+    ["py", "-3", "build.py"]
   ],
   "toolchain": ["g++", "angelscript"],
   "status": "done",

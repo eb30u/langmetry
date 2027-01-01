@@ -1,5 +1,7 @@
 ![Langmetry — The science of programming languages.](website/langmetry/banner.svg)
 
+> **Temporarily paused by the owner.** Development and measurement are suspended. This is a preservation snapshot. Start with [HANDOFF.md](HANDOFF.md) for the repository history, known gaps, backup inventory and restart procedure.
+
 <p align="center">
   <a href="implementations/"><strong>Browse the calculators</strong></a> ·
   <a href="spec/SPEC.md">Read the specification</a> ·
@@ -32,7 +34,9 @@ Each point represents one registry entry. Three orbits group the 102 implementat
 
 ## What the measurements tell us
 
-**118,223 correctness checks passed** across 100 languages and two dialects. The V3.5.1 campaign recorded measurements for 65 of those implementations on one Windows host.
+**118,223 historical V3.5 correctness checks passed** across 102 implementations (100 languages and two dialects). V3.5.1 measured 65 implementations covering 63 distinct languages on one Windows host. Of 1,326 metric decisions, 221 were Stable, 356 Experimental, 107 Insufficient Evidence, 564 Unavailable and 78 Unsupported.
+
+V3.6 revisited the 37 implementations missing measurements. The last [reconciled correctness inventory](preservation/E03C/v36_overlay_e03c.csv) records 17 exact transcript matches and one tolerance-only Git Bash match across 20,864 repeat checks. Squirrel’s separately tested Windows fix awaits a rerun after integration. **No new performance measurements were accepted.**
 
 Only **five** met the stability criteria for warm latency and **seven** for throughput. A single implementation can earn different grades for each metric. No result has been independently reproduced, and the measurements cannot establish a general language ranking.
 

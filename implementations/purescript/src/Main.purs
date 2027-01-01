@@ -579,33 +579,37 @@ applyDirective line ans deg =
        in if isNaNNumber v then DirConfig ans deg else DirConfig v deg
      else DirConfig ans deg
 
-loopLines :: String -> Int -> Int -> Number -> Boolean -> Effect Unit
-loopLines input len pos ans deg =
-  if pos >= len then pure unit
+type LineStep = { pos :: Int, ans :: Number, deg :: Boolean, done :: Boolean }
+
+foreign import runLineLoopFFI :: String -> Int -> Int -> Number -> Boolean -> (String -> Int -> Int -> Number -> Boolean -> Effect LineStep) -> Effect Unit
+
+-- One line per step; outer iteration is a constant-stack JS while loop (runLineLoopFFI).
+stepLine :: String -> Int -> Int -> Number -> Boolean -> Effect LineStep
+stepLine input len pos ans deg =
+  if pos >= len then pure { pos: pos, ans: ans, deg: deg, done: true }
   else
     let nl = findNewline input len pos
         end = if nl < 0 then len else nl
         rawLine = substring pos end input
         line = trimAscii rawLine
         nextPos = if nl < 0 then len else nl + 1
-    in if line == "" then pure unit
+    in if line == "" then pure { pos: nextPos, ans: ans, deg: deg, done: true }
        else if charAt 0 line == "#" then
          case applyDirective line ans deg of
-           DirConfig ans' deg' -> loopLines input len nextPos ans' deg'
+           DirConfig ans' deg' -> pure { pos: nextPos, ans: ans', deg: deg', done: false }
        else
          case evaluate line ans deg of
            Err kind -> do
              writeStdout ("Error: " <> kind <> "\n")
-             loopLines input len nextPos ans deg
+             pure { pos: nextPos, ans: ans, deg: deg, done: false }
            Ok v -> do
              writeStdout (formatNumber v <> "\n")
-             loopLines input len nextPos v deg
+             pure { pos: nextPos, ans: v, deg: deg, done: false }
 
 runStdin :: Config -> Effect Unit
 runStdin cfg = do
   input <- readStdin
-  let len = strLength input
-  loopLines input len 0 cfg.ans cfg.deg
+  runLineLoopFFI input (strLength input) 0 cfg.ans cfg.deg stepLine
 
 main :: Effect Unit
 main = do

@@ -138,6 +138,143 @@ def pick_command(alternatives, cwd: Path) -> list[str] | None:
     return None
 
 
+_WINDOWS_ABS_TOKEN_RE = re.compile(r"[A-Za-z]:[\\/][^\s\"'<>]*")
+_WINDOWS_TO_REPO_RE = re.compile(r"[A-Za-z]:[\\/](?:[^\s\"'<>]*[/\\])?(implementations[/\\][^\s\"'<>]*)")
+_WINDOWS_USER_PROFILE_RE = re.compile(r"[A-Za-z]:[\\/]Users[\\/][^\s\"'<>]+(?: [^\s\"'<>:;]+)?", re.IGNORECASE)
+_WINDOWS_UNC_RE = re.compile(r"\\\\[^\s\"'<>]+")
+_POSIX_HOME_TOKEN_RE = re.compile(r"/(?:Users|home)/[^\s\"'<>]+(?: [^\s\"'<>:;]+)?", re.IGNORECASE)
+_POSIX_ABS_TOKEN_RE = re.compile(r"(?<![\w./])/(?:mnt|tmp|var|opt|private|Volumes|root|srv)/[^\s\"'<>]+")
+_QUOTED_ABS_PATH_RE = re.compile(
+    r"""(['"])(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|tmp|var|opt|private|Volumes|root|srv)/)[^'"]*\1"""
+)
+_PLACEHOLDER_SPLIT_RE = re.compile(r"(<redacted-(?:path|home)>)")
+_PLACEHOLDER_TAIL_PATH_RE = re.compile(
+    r"<redacted-(?:path|home)>\s+\S*[/\\]|[^\s]*[/\\]\S*\s+<redacted-(?:path|home)>"
+)
+
+
+def redact_local_paths(text: str | None, root: Path | None = None) -> str | None:
+    """Strip checkout-root, UNC share, and user-profile prefixes from display strings.
+
+    Pure string transform; never changes execution argv lists or source code text.
+    When an absolute path containing spaces leaves ambiguous residual path fragments,
+    omits the unsafe diagnostic content instead of returning partial path tails.
+    """
+    if text is None or not isinstance(text, str):
+        return text
+    roots: set[str] = set()
+    for candidate in (root, ROOT):
+        if candidate is not None:
+            resolved = Path(candidate)
+            for form in (str(resolved), str(resolved.resolve())):
+                roots.add(form)
+                roots.add(form.replace("\\", "/"))
+    out = text
+    root_stripped = False
+    for prefix in sorted((p for p in roots if p), key=len, reverse=True):
+        for full in (prefix.rstrip("\\/") + "\\", prefix.rstrip("\\/") + "/"):
+            if full in out:
+                root_stripped = True
+            out = out.replace(full, "")
+    # Quoted absolute paths may contain spaces; consume the full quoted token first.
+    out = _QUOTED_ABS_PATH_RE.sub("<redacted-path>", out)
+    # UNC paths must be redacted before converting backslashes to forward slashes.
+    out = _WINDOWS_UNC_RE.sub("<redacted-path>", out)
+    out = _WINDOWS_TO_REPO_RE.sub(lambda m: m.group(1).replace("\\", "/"), out)
+    out = _WINDOWS_USER_PROFILE_RE.sub("<redacted-path>", out)
+    out = _WINDOWS_ABS_TOKEN_RE.sub("<redacted-path>", out)
+    out = _POSIX_HOME_TOKEN_RE.sub("<redacted-home>", out)
+    out = _POSIX_ABS_TOKEN_RE.sub("<redacted-path>", out)
+
+    if "<redacted-" in out:
+        if _PLACEHOLDER_TAIL_PATH_RE.search(out):
+            return "<redacted-diagnostic>"
+        for segment in _PLACEHOLDER_SPLIT_RE.split(out):
+            if segment.startswith("<redacted-") and segment.endswith(">"):
+                continue
+            if "\\" in segment:
+                return "<redacted-diagnostic>"
+        return out
+    if root_stripped and "\\" in out:
+        return out.replace("\\", "/")
+    return out
+
+
+def _basename_any(token: str) -> str:
+    parts = [seg for seg in re.split(r"[\\/]+", token.rstrip("/\\")) if seg]
+    return parts[-1] if parts else ""
+
+
+def _safe_relpath(target: str, start: Path) -> str | None:
+    try:
+        rel = os.path.relpath(target, str(start))
+    except ValueError:
+        return None  # Different drive or UNC share on Windows.
+    rel_norm = rel.replace(os.sep, "/")
+    if rel_norm == ".." or rel_norm.startswith("../") or Path(rel).is_absolute():
+        return None
+    return rel_norm
+
+
+def portable_command_display(cmd: list[str] | None, lang_dir: Path,
+                             root: Path | None = None) -> str | None:
+    """Return a portable human-readable command string without host paths.
+
+    Execution still uses the original resolved argv list; this formats a copy only.
+    Cross-drive and UNC tokens reduce to basename and never raise ValueError.
+    """
+    if not cmd:
+        return None
+    root_path = Path(root) if root is not None else ROOT
+    lang_abs = Path(lang_dir)
+    pieces: list[str] = []
+    for token in cmd:
+        if not isinstance(token, str):
+            token = str(token)
+        p = Path(token)
+        is_unc = token.startswith(("\\\\", "//"))
+        is_drive_abs = bool(re.match(r"^[A-Za-z]:[\\/]", token))
+        is_abs_like = p.is_absolute() or is_drive_abs or token.startswith(("/", "\\"))
+        if is_abs_like:
+            rel_lang = None if (is_unc or is_drive_abs and os.name != "nt") else _safe_relpath(str(p), lang_abs)
+            rel_root = None if (is_unc or is_drive_abs and os.name != "nt") else _safe_relpath(str(p), root_path)
+            if rel_lang is not None:
+                pieces.append(rel_lang)
+            elif rel_root is not None:
+                pieces.append(rel_root)
+            else:
+                pieces.append(_basename_any(token) or "<redacted-path>")
+        else:
+            pieces.append(redact_local_paths(token, root=root_path) or token)
+    return " ".join(pieces)
+
+
+def sanitize_gallery_item(item: dict) -> dict:
+    """Return a shallow-copied gallery item with host paths redacted in display fields.
+
+    Applied to both newly built entries and legacy entries merged by filtered runs.
+    Also cleans legacy failures[].message to match fresh-entry handling. Never alters
+    sourceText or any non-display field.
+    """
+    clean = dict(item)
+    if clean.get("command") is not None:
+        val = redact_local_paths(clean["command"], root=ROOT)
+        clean["command"] = val.replace("\\", "/") if isinstance(val, str) else val
+    if clean.get("reason") is not None:
+        clean["reason"] = redact_local_paths(clean["reason"], root=ROOT)
+    if isinstance(clean.get("failures"), list):
+        new_failures = []
+        for f in clean["failures"]:
+            if isinstance(f, dict) and isinstance(f.get("message"), str):
+                fc = dict(f)
+                fc["message"] = redact_local_paths(f["message"], root=ROOT)
+                new_failures.append(fc)
+            else:
+                new_failures.append(f)
+        clean["failures"] = new_failures
+    return clean
+
+
 # Global concurrency controls (set in main()).
 _PROCESS_SEMAPHORE: threading.BoundedSemaphore | None = None
 _CASE_WORKERS: int = 1
@@ -520,7 +657,7 @@ def test_language(meta: dict, lang_dir: Path, tests: dict[str, list[dict]],
 
     def finalize_skipped(status: str, reason: str) -> dict:
         entry["result_status"] = status
-        entry["reason"] = reason
+        entry["reason"] = redact_local_paths(reason, root=ROOT)
         entry["runnable"] = False
         entry["ok"] = False
         mark_categories_skipped(entry, tests, random_total, rand_supported)
@@ -550,7 +687,7 @@ def test_language(meta: dict, lang_dir: Path, tests: dict[str, list[dict]],
         return finalize_skipped("unavailable", f"toolchain not found: {missing}")
 
     entry["runnable"] = True
-    entry["command"] = " ".join(cmd)
+    entry["command"] = portable_command_display(cmd, lang_dir, root=ROOT)
 
     fail_lines: list[str] = []
 
@@ -598,7 +735,7 @@ def test_language(meta: dict, lang_dir: Path, tests: dict[str, list[dict]],
                     "expr": case.get("expr", ""),
                     "expected": result["expected"],
                     "actual": result["actual"],
-                    "message": result["message"],
+                    "message": redact_local_paths(result["message"], root=ROOT),
                 })
             if len(fail_lines) < MAX_FAILURES_PRINTED:
                 fail_lines.append(
@@ -679,7 +816,7 @@ def report_language(entry: dict) -> dict:
         "language": entry["language"],
         "status": entry["result_status"],
         "runnable": entry["runnable"],
-        "reason": entry["reason"],
+        "reason": redact_local_paths(entry["reason"], root=ROOT),
         "tests_total": entry["tests_total"],
         "passed": entry["passed"],
         "failed": entry["failed"],
@@ -687,7 +824,7 @@ def report_language(entry: dict) -> dict:
         "timeouts": entry["timeouts"],
         "categories": entry["categories"],
         "failures": entry["failures"],
-        "command": entry["command"],
+        "command": redact_local_paths(entry["command"], root=ROOT),
         "source": entry["source"],
         "implementation_version": entry["implementation_version"],
         "feature_coverage": entry["feature_coverage"],
@@ -780,6 +917,9 @@ def write_gallery(entries: list[dict], filtered: bool) -> None:
             if item["slug"] not in seen:
                 merged.append(item)
         new_entries = merged
+
+    # Sanitize both fresh and merged legacy entries before any serialization.
+    new_entries = [sanitize_gallery_item(item) for item in new_entries]
 
     data = json.dumps(new_entries, ensure_ascii=False, indent=2)
     (WEB_DIR / "languages.json").write_text(data + "\n", encoding="utf-8")

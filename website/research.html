@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polycalc · Research explorer</title>
+<style>
+:root{color-scheme:dark;--ink:#eef5fc;--mint:#64e2be;--line:#274158;background:#091522;color:var(--ink);font:15px/1.55 system-ui}
+body{max-width:1280px;margin:auto;padding:4vw}h1{font-size:clamp(2.3rem,5vw,4.6rem);letter-spacing:-.055em;line-height:1.08;margin:.35em 0}
+h2{font-size:1.15rem;margin:.6rem 0}small,label,summary{color:var(--mint);font:13px/1.6 ui-monospace,monospace}p{color:#b3c9d9;max-width:85ch}
+section,details,#notice{background:#0f2132;padding:1.3rem;border:1px solid var(--line);border-radius:14px;margin:1rem 0}
+nav{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}label{display:grid;gap:.3em;max-width:100%}
+button,select,input{font:14px system-ui;background:#0b1928;border:1px solid #426078;color:inherit;border-radius:6px;padding:.7rem;max-width:100%;box-sizing:border-box}
+select{max-width:min(80vw,40rem)}button,summary{cursor:pointer}button:hover,button:focus{border-color:var(--mint)}button:disabled{opacity:.45}
+.primary{background:var(--mint);color:#072329;font-weight:650}
+.scroll{overflow:auto;max-height:28rem}table{font-size:.87rem;white-space:nowrap;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:.6rem .8rem;border-bottom:1px solid var(--line);text-align:left}th{position:sticky;top:0;background:#142c40}
+#chart{height:195px;display:flex;gap:3px;align-items:end;overflow-x:auto;margin:1rem 0;border-bottom:1px solid #63809b}
+.bar{background:#75baff;min-width:5px;flex:1;border-radius:3px 3px 0 0}#notice{color:var(--mint)}[hidden]{display:none!important}
+</style>
+<small>POLYCALC &nbsp; / &nbsp; RESEARCH &nbsp; / &nbsp; V3</small>
+<h1>Measurement explorer</h1>
+<p>Compare implementations in one hardware and protocol cohort. Estimates describe the recorded builds. Overlapping uncertainty can leave an apparent difference unresolved.</p>
+<div id="notice" role="status">No V3 dataset connected. Open this page through the local read-only V3 service to explore a reviewed dataset.</div>
+<main hidden id="main">
+<details><summary>Hardware and protocol inventory</summary><div class="scroll" id="machines"></div></details>
+<section><nav>
+<label>Cohort<select id="cohort"></select></label><label>Metric<select id="metric"></select></label>
+<label>Languages<input id="filter" placeholder="python, c, java"></label><label>Runtime or compiler<input id="tool" placeholder="gcc, node"></label>
+<button id="apply" class="primary">Apply</button><button id="save">Download selection</button>
+</nav>
+<p id="scope"></p><div class="scroll" id="rows"></div>
+<nav><button id="prev">Previous</button><button id="next">Next</button><button id="test">Compare to first visible run</button></nav>
+<p id="finding" aria-live="polite"></p><div id="tests" class="scroll"></div>
+</section>
+<section>
+<nav><label>View<select id="mode"><option>History</option><option>Latency distribution</option><option>RSS profile</option><option>Accuracy heatmap</option><option>Pareto frontier</option></select></label>
+<label>Run<select id="run"></select></label>
+<button id="download">Download visible data</button></nav>
+<h2 id="title"></h2><div id="chart"></div><p id="caption"></p>
+<div class="scroll" id="raw"></div>
+<nav><button id="back">Previous block</button><button id="more">Next block</button></nav>
+</section></main>
+<script>
+const $=id=>document.getElementById(id),num=x=>x==null?'—':typeof x==='number'?+x.toPrecision(6):x;
+const note=t=>$('notice').textContent=t;
+let page=0,block=0,visible=[],detail=[],cohorts=[],seq=0,request=0;
+async function get(route,params={}){
+ const res=await fetch('/api/v3/'+route+'?'+new URLSearchParams(params));
+ if(!res.ok)throw Error('No compatible result for this query.');
+ return res.json();
+}
+function options(id,list){$(id).replaceChildren(...list.map(([v,t])=>new Option(t,v)))}
+function table(id,rows,cols,heat=false){
+ const t=document.createElement('table'),h=t.insertRow();
+ for(const key of cols){let th=document.createElement('th');th.textContent=key.replaceAll('_',' ');h.append(th)}
+ for(const row of rows){
+  const tr=t.insertRow();
+  for(const k of cols){let td=tr.insertCell();td.textContent=num(row[k]);
+   if(heat&&k==='mean'&&row[k]!=null)td.style.background='hsl('+Math.round(row[k]*145)+' 45% 25%)';
+  }
+ }
+ $(id).replaceChildren(t)
+}
+function save(rows){
+ const link=document.createElement('a');link.download='polycalc-selection.json';
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+}
+function label(r){return [r.language,r.runtime,r.runtime_version,r.compiler,r.compiler_version,r.started.slice(0,10),r.run_id.slice(0,7)].filter(Boolean).join(' · ')}
+function match(id,terms){const keys=$(id).value.toLowerCase().split(/[,\s]+/).filter(Boolean);return !keys.length||keys.some(k=>terms.includes(k))}
+const columns=['language','runtime','runtime_version','compiler','compiler_version','flags','kind','verification','status','mean','unit','ci_low','ci_high','bootstrap_low','bootstrap_high','n','started','git_commit','run_id'];
+async function loadPage(){
+ const token=++seq; ++request; $('test').disabled=true;
+ const rows=await get('compare',{cohort:$('cohort').value,metric:$('metric').value,limit:101,offset:page*100});
+ if(seq!==token)return;
+ visible=rows.slice(0,100).filter(r=>match('filter',[r.language])&&match('tool',[r.runtime,r.compiler]));
+ $('scope').textContent='Page '+(page+1)+' · '+visible.length+' visible · filters apply to this page of 100 observations. History spans pages. Times are UTC.';
+ $('prev').disabled=!page;$('next').disabled=rows.length<=100;
+ $('test').disabled=visible.length<2||visible.length>33||visible.some(r=>r.origin!=='measured'||(['3.3.0','3.4.0'].includes(r.engine)&&r.verification==='Experimental')||!['Experimental','Verified','Independently reproduced'].includes(r.verification));
+ $('tests').replaceChildren();$('finding').textContent='';
+ table('rows',visible,columns);options('run',visible.map(r=>[r.run_id,label(r)]));
+ block=0;await draw()
+}
+function bars(values){
+ const el=$('chart');el.replaceChildren();
+ const lo=Math.min(0,...values),hi=Math.max(0,...values);
+ for(const x of values){
+  const b=document.createElement('div');b.className='bar';b.title=String(x);
+  b.style.height=(100*(x-lo)/(hi-lo||1))+'%';el.append(b)
+ }
+ el.hidden=!values.length
+}
+async function draw(){
+ const token=++request,mode=$('mode').value,r=visible.find(x=>x.run_id===$('run').value);
+ let rows=[],cols=[],vals=[],caption='',paged=false;
+ if(r){
+  const base={cohort:r.cohort,limit:1000};
+  if(mode==='History'){
+   rows=(await get('history',{...base,variant:r.variant,language:r.language,metric:r.metric,status:'ok',direction:'desc'})).filter(x=>x.verification!=='Invalid').reverse();
+   cols=['started','git_commit','source_hash','runtime_version','compiler_version','mean','unit','verification'];vals=rows.map(x=>x.mean);caption='Same variant over time, in UTC order. Check tool versions and source hashes before attributing change.';
+  }else if(mode==='Accuracy heatmap'||mode==='Pareto frontier'){
+   const heat=mode==='Accuracy heatmap', ids=new Set(visible.map(x=>x.run_id));
+   async function related(metric){
+    const series=await get('compare',{...base,metric,runs:[...ids].join(','),limit:100});
+    return series.filter(x=>ids.has(x.run_id)&&x.status==='ok')
+   }
+   if(heat){
+    rows=(await Promise.all(['accuracy','spec_compliance','random.pass_rate','edge_rate','error_handling'].map(related))).flat();
+    cols=['language','variant','metric','mean','verification'];caption='Red to green encodes the observed pass fraction from 0 to 1. Absent metrics are omitted.';
+   }else{
+    const latency=await related('warm_e2e_ms'),mem=await related('peak_rss');
+    const points=latency.filter(x=>x.verification!=='Invalid').map(x=>({language:x.language,run_id:x.run_id,ms:x.mean,bytes:mem.find(y=>y.run_id===x.run_id)?.mean})).filter(x=>x.bytes!=null);
+    rows=points.filter(x=>!points.some(y=>y.ms<=x.ms&&y.bytes<=x.bytes&&(y.ms<x.ms||y.bytes<x.bytes)));
+    cols=['language','ms','bytes','run_id'];caption='Non-dominated warm latency and peak RSS pairs among visible complete observations. Descriptive means only.';
+   }
+  }else{
+   const memory=mode==='RSS profile';
+   const args={run_id:r.run_id,limit:500,offset:block*500};
+   rows=await get(memory?'resource_trace':'raw_samples',memory?{...args,workload:'L7',ordinal:0,sort:'poll'}:{...args,metric:r.metric,sort:'ordinal'});
+   cols=memory?['poll','elapsed_ms','rss_bytes','private_bytes','user_ms','system_ms']:['ordinal','metric','value','unit','measurement_id'];
+   if(memory){vals=rows.map(x=>x.rss_bytes);caption='RSS bytes over successive polls in the first L7 repeat.'}
+   else if(rows.length){
+    const samples=rows.map(x=>x.value),min=Math.min(...samples),max=Math.max(...samples);vals=Array(20).fill(0);
+    for(const x of samples)vals[Math.min(19,Math.floor(20*(x-min)/(max-min||1)))]++;
+    caption='Selected metric histogram · 20 bins from '+num(min)+' to '+num(max)+' '+r.unit+'. Raw samples below.';
+   }
+   paged=true
+  }
+ }
+ if(token!==request)return;
+ detail=rows;$('title').textContent=mode;$('caption').textContent=rows.length?caption:'No matching observations in this selection.';
+ $('back').disabled=!paged||!block;$('more').disabled=!paged||rows.length<500;
+ bars(vals);table('raw',rows,cols,mode==='Accuracy heatmap')
+}
+$('test').onclick=async()=>{
+ const token=seq; $('tests').replaceChildren();
+ try{
+ const rows=await get('compare',{baseline:visible[0].run_id,others:visible.slice(1).map(x=>x.run_id).join(','),metric:$('metric').value});
+ if(token!==seq)return;
+ $('finding').textContent='Unresolved pairs are displayed as practically level. This does not prove equivalence.';
+ table('tests',rows,['after','effect','relative_change','p','holm_p','finding'])
+ }catch{if(token!==seq)return;$('finding').textContent='Comparison unavailable. Select fixed independent samples with at least eight observations per arm.'}
+};
+for(const id of ['metric','cohort','apply'])$(id)[id==='apply'?'onclick':'onchange']=()=>{page=0;loadPage()};
+for(const id of ['mode','run'])$(id).onchange=()=>{block=0;draw()};
+$('prev').onclick=()=>{page--;loadPage()};$('next').onclick=()=>{page++;loadPage()};
+$('back').onclick=()=>{block--;draw()};$('more').onclick=()=>{block++;draw()};
+$('save').onclick=()=>save(visible);$('download').onclick=()=>save(detail);
+async function init(){
+ cohorts=await get('cohorts',{limit:1000,direction:'desc'});
+ if(!cohorts.length){note('No V3 observations yet. Import a validated run to begin.');return}
+ const metrics=await get('catalog',{limit:1000});
+ options('metric',metrics.map(m=>[m.metric,m.metric+' · '+m.unit]));$('metric').value='warm_e2e_ms';
+ options('cohort',cohorts.map(c=>[c.cohort,[c.origin,c.protocol,c.system,c.architecture,c.kind,c.cohort.slice(0,8)].join(' · ')]));
+ table('machines',cohorts,['system','architecture','cores','threads','ram_bytes','fingerprint','engine','kind','runs','cohort']);
+ note('Local snapshot · '+cohorts.length+' cohorts shown (latest 1,000). Each chart uses a single cohort.');
+ $('main').hidden=false;await loadPage()
+}
+if(location.protocol!=='file:')init().catch(()=>note('No local V3 data service available. Start the read-only service with a public projection.'));
+</script></html>

@@ -1,0 +1,75 @@
+8197eff05c4385f8cdfa277efae85c5668c7dde2  | Initial commit
+b57b10e190fffdcd5c6b53fce23b837cde1fd340 8197eff05c4385f8cdfa277efae85c5668c7dde2 | Add x86-64 assembly calculator
+86667c2d2cbdf5d399d4dc8542a80c5380c1b2bf b57b10e190fffdcd5c6b53fce23b837cde1fd340 | Add polycalc design document
+616831efb52dada3e97767737cb0382545691b43 8197eff05c4385f8cdfa277efae85c5668c7dde2 86667c2d2cbdf5d399d4dc8542a80c5380c1b2bf | Merge pull request #2 from eb30u/design/polycalc-spec
+8d7a66589c6bf4538a6fed575e58d8566ebcdde9 86667c2d2cbdf5d399d4dc8542a80c5380c1b2bf | Add Polycalc spec, shared tests, runner and design updates
+0def4b25dc0aa4c53f3142389aae69f303a5464c 8d7a66589c6bf4538a6fed575e58d8566ebcdde9 | Add Python, JavaScript, TypeScript and C# calculators; expand tests
+246747e688e1ae8152fd819157a97b53576fc75c 0def4b25dc0aa4c53f3142389aae69f303a5464c | Add C, C++, Java, PowerShell and Rust calculators; update README and runner
+e89f3fe44fe4465227b412833070bceb7c8fc65d 246747e688e1ae8152fd819157a97b53576fc75c | Add web playground (live calculator UI, source pane, TIO runner) and gallery data
+5732837eae1206304640b3b03669c7f8ed9ca11f e89f3fe44fe4465227b412833070bceb7c8fc65d | Add benchmark platform infrastructure: registry, manifests, reference, engines, reports, CI
+5a94e303c1327aa8a8462597cf97e2ac4a9584eb 5732837eae1206304640b3b03669c7f8ed9ca11f | Add verified correctness report and dev-mode benchmark results for 9 languages
+5ce7984729ed976e92c114f157b9e7c78c1505b4 616831efb52dada3e97767737cb0382545691b43 5a94e303c1327aa8a8462597cf97e2ac4a9584eb | Merge pull request #3 from eb30u/feature/polycalc-v1
+5dad39ed01b44c003c46573b69f1dc890304125e 5a94e303c1327aa8a8462597cf97e2ac4a9584eb | Add Go, Ruby, Lua, PHP, Perl, Groovy, F# and VB.NET implementations; benchmark 17 languages
+13f24fe31fa638a4775cd61dbbf1287e70936f0b 5ce7984729ed976e92c114f157b9e7c78c1505b4 5dad39ed01b44c003c46573b69f1dc890304125e | Merge pull request #4 from eb30u/feature/polycalc-v1
+8218529da092791e6572040dbada9f765e05fee3 5dad39ed01b44c003c46573b69f1dc890304125e | Add 10 more languages (27 total), full correctness run 5022/5022 passing
+dab38cde634fcb71d68fc49fe4c8924118862f01 13f24fe31fa638a4775cd61dbbf1287e70936f0b 8218529da092791e6572040dbada9f765e05fee3 | Merge branch 'feature/polycalc-v1'
+4255de580729f45a56039e776315b20923d5250e dab38cde634fcb71d68fc49fe4c8924118862f01 | Add 10 more languages (37 total) and benchmark engine v1.1 with richer metrics
+be71b8905a7b33f534e4caa7b72292bcf252bf49 4255de580729f45a56039e776315b20923d5250e | Add full 37-language dev benchmark (engine v1.1) and reports; parallel test engine
+f3c1e748f000fdcb4e39a570a5faedbcf26a54fb be71b8905a7b33f534e4caa7b72292bcf252bf49 | Add 10 more languages (47 total), parallel correctness tests 8742/8742 passing
+4d80db85a71ac2cfede7ce4966b8089da8a147f5 f3c1e748f000fdcb4e39a570a5faedbcf26a54fb | Remove stray temporary output file
+a948e3770847f803aaa8c656efcca079f9ce3465 4d80db85a71ac2cfede7ce4966b8089da8a147f5 | Fix AutoHotkey stdin directives and Wren stdin error handling; complete 47-language benchmark (47/47 passed)
+bd759734f949358549793d171ab58a634bd852b9 a948e3770847f803aaa8c656efcca079f9ce3465 | Add LiveScript, ReScript and Racket implementations; expand CI toolchain setup
+be3db5b29605f48ca41fcc9b8bca89862684bc6f bd759734f949358549793d171ab58a634bd852b9 | Add Elm implementation (verified 186/186 and stdin batch suites)
+b325430842bb85e34364b3ef30ec6dd2484f7a37 be3db5b29605f48ca41fcc9b8bca89862684bc6f | Add PureScript and Hy implementations (verified 186/186 and stdin batch suites)
+aea2416a2571ecbd4f5b0d26b410cef6d6c635f8 b325430842bb85e34364b3ef30ec6dd2484f7a37 | Add Ada implementation; ignore PureScript .spago cache
+a7ac0fcb091e88f1479ce7e67fd80195dd6eed13 aea2416a2571ecbd4f5b0d26b410cef6d6c635f8 | Add Crystal implementation (verified 186/186 and stdin batch suites)
+589c2858ae07a34446bbcbd1f3122326106677e2 a7ac0fcb091e88f1479ce7e67fd80195dd6eed13 | Add Neko implementation and update README (56 languages)
+ba5803d279fbb67028da03274eea1323bc77f70f 589c2858ae07a34446bbcbd1f3122326106677e2 | Add GnuCOBOL implementation; complete 10-language batch (57 languages)
+f263af2e125a8d8fb7b5e5935cf28f6afd531762 ba5803d279fbb67028da03274eea1323bc77f70f | Record 57-language parallel correctness run (10602/10602 passing)
+ffc1c30c2b760a71a8fb95b3aa05615e8e364fa6 f263af2e125a8d8fb7b5e5935cf28f6afd531762 | Allow APPDATA in runtime policy so Python user-site tools (Hy) work under sanitized env
+b03bc639d5b2a77e44ec04aad86866a338ad3de9 ffc1c30c2b760a71a8fb95b3aa05615e8e364fa6 | Add full 57-language dev benchmark results, reports and progress (57/57 passed)
+133987d26429b5c81e822454758196c29ef7d802 b03bc639d5b2a77e44ec04aad86866a338ad3de9 | Move project into self-contained [local checkout] environment with local toolchains and caches
+80cfd24c5932fd374dd2602f7b1797650a506d8f 133987d26429b5c81e822454758196c29ef7d802 | Add AWK (GNU Awk) implementation (verified 186/186 and stdin batch suites)
+c297b116d1a32a77845fb084d46b0e8765ad87ab 80cfd24c5932fd374dd2602f7b1797650a506d8f | Add Haskell implementation (GHC local toolchain) and register gawk/ghc in env.ps1
+74e42b250f843089a68f0657d3d0ab9d8440a989 c297b116d1a32a77845fb084d46b0e8765ad87ab | Add Haskell, AWK and Civet: 60 languages verified (11160/11160 tests, 60/60 benchmarks)
+13697f1d2a64e30609ef2c71acd8ce15a5b59f32 74e42b250f843089a68f0657d3d0ab9d8440a989 | Add Imba implementation (verified 186/186 and stdin batch suites)
+9e557e9690d7eb6036bb2cd2e1f96bb013e358bb 13697f1d2a64e30609ef2c71acd8ce15a5b59f32 | Add Common Lisp (SBCL) implementation (verified 186/186 and stdin batch suites)
+8616bc5e6ed57bb55b6b4e41654e7cde27417364 9e557e9690d7eb6036bb2cd2e1f96bb013e358bb | Add C3 implementation (verified 186/186 and stdin batch suites)
+042c027001a2378ac17faa20a65b8c14df0fd11d 8616bc5e6ed57bb55b6b4e41654e7cde27417364 | Add Scheme (Petite Chez) implementation (verified 186/186 and stdin batch suites)
+c25bb74f576c974e43733d1fc359746346dbd2cf 042c027001a2378ac17faa20a65b8c14df0fd11d | Add Pony implementation (verified 186/186 and stdin batch suites up to 10k cases)
+f901fe43a9bb1dd0e05f073dbd1fe89e45d4dba3 c25bb74f576c974e43733d1fc359746346dbd2cf | Add Squirrel implementation with double-precision SQUSEDOUBLE runtime (verified 186/186)
+48114d8d1569992eadc4b3594f0984b6b0fc16b2 f901fe43a9bb1dd0e05f073dbd1fe89e45d4dba3 | Add V2/V3.5 benchmark, validation and evidence platform code and docs
+f2a32218cf303f076cef18483eef426d7902f617 48114d8d1569992eadc4b3594f0984b6b0fc16b2 | Record V3.5 registry, milestones, site snapshot and docs (90 manifests, 88 distinct verified)
+d11fe77416b5387bf32856a7d2e60df072ef1412 f2a32218cf303f076cef18483eef426d7902f617 | Add local v0.1-beta dataset snapshot (20 tables, 91 checksums; local-only until release approval)
+2187a4829cac68c66eb1617b31c0e2ab60be1f41 d11fe77416b5387bf32856a7d2e60df072ef1412 | Add 24 language implementations and implementation READMEs (90 manifests, 88 distinct verified)
+fb129910429123bfebd6dd0d03845aa006de114a 2187a4829cac68c66eb1617b31c0e2ab60be1f41 | Reconcile V3.5 review debt: Forth review, Icon subnormal fix, ALGOL ID merge, review ledger
+31a642680a85d2d6620331a33b9f82cd61400bcf fb129910429123bfebd6dd0d03845aa006de114a | Add GorillaScript implementation (1159 V3.5 checks; reviewed evidence merged)
+df6a9f935dfb061e80740bd805af808cf01c1971 31a642680a85d2d6620331a33b9f82cd61400bcf | Add AngelScript implementation (1159 V3.5 checks; reviewed evidence merged)
+3f7c3a4ad13fe137b35ce5defab68c5c465db308 df6a9f935dfb061e80740bd805af808cf01c1971 | Add GNU Octave implementation (1159 V3.5 checks; reviewed evidence merged)
+ac78e6eba16e035d3f3fb43d4b0758c8745279b1 3f7c3a4ad13fe137b35ce5defab68c5c465db308 | Add Objective-C implementation (1159 V3.5 checks; reviewed evidence merged)
+3791fdb05f2cea7d6fa907c8067859245402deef ac78e6eba16e035d3f3fb43d4b0758c8745279b1 | Add ALGOL 68 implementation (1159 V3.5 checks; reviewed evidence merged)
+ba1c4ee64940cf858a926ced6a9f217cd4afa8a7 3791fdb05f2cea7d6fa907c8067859245402deef | Ignore generated R/Octave .Random.seed files
+801869bd1390e02f780689605e98ff13608b00b1 ba1c4ee64940cf858a926ced6a9f217cd4afa8a7 | Remove accidentally tracked generated .Random.seed
+ee927e8d20c287c3fee52cec503720366b84b6b3 801869bd1390e02f780689605e98ff13608b00b1 | Add Arturo implementation (1159 V3.5 checks; reviewed evidence merged)
+bb335b604352071a81c19ee480fe8b1e70ca5dde ee927e8d20c287c3fee52cec503720366b84b6b3 | Add Factor implementation (1159 V3.5 checks; reviewed evidence merged)
+7b7f0a9bc20c23f95f94db0778e71b852ec53994 bb335b604352071a81c19ee480fe8b1e70ca5dde | Add Oberon implementation (1159 V3.5 checks; reviewed evidence merged)
+f8c7a35f4c96af60598b30e1eb0cd7f418fe8ccc 7b7f0a9bc20c23f95f94db0778e71b852ec53994 | Add Red implementation (1159 V3.5 checks; reviewed evidence merged)
+816a4a88132168ebc36c0453bfceb334e288a475 f8c7a35f4c96af60598b30e1eb0cd7f418fe8ccc | Add Modula-2 implementation (1159 V3.5 checks; reviewed evidence merged)
+22cca45f7cfd287c014f3f5e7fea6e5931c2a032 816a4a88132168ebc36c0453bfceb334e288a475 | Add Verilog implementation (1159 V3.5 checks; reviewed evidence merged)
+e7279ca8f1b25a086614dcdceddd15f4e263fc2f 22cca45f7cfd287c014f3f5e7fea6e5931c2a032 | Add WebAssembly implementation (1159 V3.5 checks; reviewed evidence merged)
+1d95ba8c749756d2bad6ab5887af68023a2f46f1 e7279ca8f1b25a086614dcdceddd15f4e263fc2f | Document 100 distinct verified languages milestone, review ledger and release readiness
+8dd1329ab3fda0ef8259c334050a5eed86803c5c 1d95ba8c749756d2bad6ab5887af68023a2f46f1 | Pre-register V3.5.1 benchmark protocol and implementation plan
+59a07466365cb741bdf86f453bb44117de2f6d74 8dd1329ab3fda0ef8259c334050a5eed86803c5c | Add V3.5.1 stats35 and non-timing sandbox screen with unit tests
+5f2a08ce28eec094a7264539c68253070da23429 59a07466365cb741bdf86f453bb44117de2f6d74 | Add V3.5.1 sequential campaign runner with session selection and tests
+502b05b9181ad8aa6cc0c2e91af1cd17c1d265bd 5f2a08ce28eec094a7264539c68253070da23429 | Unify all 102 implementations to V3.5 correctness evidence (100 distinct verified)
+289993f57921f7c02918431774212fa0e9858b58 502b05b9181ad8aa6cc0c2e91af1cd17c1d265bd | Add PATH fallbacks to new tool wrappers and refresh their V3.5 evidence
+451876dbe2346e16834d15a70f0a18c2e3d716bb 289993f57921f7c02918431774212fa0e9858b58 | Add V3.5.1 dataset builder/verifier with privacy gates and campaign offset selection
+293831e835173f47893d4500153f169aea0ee2ce 451876dbe2346e16834d15a70f0a18c2e3d716bb | Finalize testable v0.2-beta dataset builder and clean pre-registration wording
+9c58667000ef92cb96d3f916dfb7e46ce1a56894 293831e835173f47893d4500153f169aea0ee2ce | Freeze V3.5.1 benchmark panels and preregistration before Standard timing
+c01790ff08efc535e7727b64e859e8cddc5031cf 9c58667000ef92cb96d3f916dfb7e46ce1a56894 | Record Amendment 01 environment guard window and commit before resuming Stage B
+ea216adda4e1919f413029708f605753ca1f6299 c01790ff08efc535e7727b64e859e8cddc5031cf | Record Amendment 02 run-alternative fix and commit before Stage C
+6f22afeff9048f359f90b4ecaf086fc50c308e9e ea216adda4e1919f413029708f605753ca1f6299 | Document Stage F external server restart resume provenance
+c6f894c24465291d4b4e4423098386bbc93789d8 6f22afeff9048f359f90b4ecaf086fc50c308e9e | Add V3.5.1 milestone-100 benchmark dataset v0.2-beta and Astra release handoff (local only, no push)
+f080a408b2f754262e8ca6efebe32049526643ce c6f894c24465291d4b4e4423098386bbc93789d8 | Force LF EOL and strip control characters for v0.2-beta checksum portability
+54666978b49363f9042e8fd5bc159c0e9a1779ec f080a408b2f754262e8ca6efebe32049526643ce | Rebuild v0.2-beta with LF-normalized checksum-stable files and refresh handoff
+8ab0c4e2f3c24ac3287be0a51662d62d49515eee 54666978b49363f9042e8fd5bc159c0e9a1779ec | Finalize RELEASE_HANDOFF git provenance wording (local only)

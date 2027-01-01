@@ -1,0 +1,116 @@
+# Narrow, read-only offline validation for V3.6.
+# Scope guarantees:
+# - No pip/package installs and no network calls inside run steps (only standard
+#   actions/checkout and actions/setup-python prepare the hosted runner).
+# - No calculator, benchmark, screen or compiler build execution.
+# - No artifact uploads and no write permissions beyond read-only checkout.
+# - No work/ or .tools/ dependencies; LOCAL ONLY dataset bundles are intentionally
+#   not used as public CI inputs.
+# - Guard tests (tests/v36/test_measurement_guard.py) import psutil, numpy and scipy
+#   and are run in a separately provisioned offline environment (see
+#   docs/v36/REPRODUCTION.md section 5.3), not silently claimed here.
+# Prerequisite: the V3.6 toolchain modules, lock files and tests/v36 test modules
+# exercised below must be committed to git; untracked local files do not exist on
+# GitHub checkout.
+
+name: Offline validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-validation:
+    name: Stdlib-only offline checks (no calculators or benchmarks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONHASHSEED: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate implementation manifests (stdlib only)
+        run: python scripts/validate_manifests.py
+
+      - name: Run stdlib-only offline unit tests (65 tests)
+        run: python -m unittest -v tests.v36.test_toolchain_cache_cli tests.v36.test_pins tests.v36.test_toolchain_remediation tests.v36.test_static_metrics
+
+      - name: Verify clean workspace and frozen provenance invariants (stdlib only)
+        shell: python
+        run: |
+          import hashlib
+          import json
+          from pathlib import Path
+
+          # Clean GitHub checkouts have neither local work/ nor local .tools/ trees;
+          # verify that the checks above needed neither.
+          assert not Path("work").exists(), "unexpected local work/ directory in CI checkout"
+          assert not Path(".tools").exists(), "unexpected local .tools/ directory in CI checkout"
+
+          required = [
+              "docs/v3/METRIC_VALIDATION.md",
+              "runtimes/toolchains.lock.json",
+              "tools/v36/toolchain/pins.lock.json",
+              "tools/v36/toolchain/catalog.json",
+              "registry/correctness-v35.json",
+          ]
+          for rel in required:
+              assert Path(rel).is_file(), (
+                  f"missing required file {rel}: commit V3.6 lock/toolchain files first "
+                  "(untracked local files are absent from clean CI checkouts)"
+              )
+
+          def sha_bytes(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def lf_sha(rel):
+              # EOL-independent content check: policy markdown in git is LF while the
+              # historical campaign worktree had mixed EOL. LF normalization verifies
+              # exact content lines without depending on checkout core.autocrlf.
+              return sha_bytes(Path(rel).read_bytes().replace(b"\r\n", b"\n"))
+
+          policy_path = Path("docs/v3/METRIC_VALIDATION.md")
+          assert lf_sha("docs/v3/METRIC_VALIDATION.md") == "6f7b78af4855584f759f586761130faa9d6ce0e40da13039097c09202a754b75"
+          assert lf_sha("runtimes/toolchains.lock.json") == "3db31407d2791c3e2dc44d48ad6f70ae514575583997775f6f936ede40e83750"
+
+          # Frozen validation35.py hashes raw policy file bytes into POLICY at runtime.
+          # Print this checkout's runtime value explicitly so logs are never ambiguous.
+          policy_runtime_digest = sha_bytes(policy_path.read_bytes())
+          v35_text = Path("benchmarks/v3/validation35.py").read_text(encoding="utf-8")
+          assert 'VERSION = "3.5.0"' in v35_text and "POLICY = hashlib.sha256(" in v35_text
+          assert "publish=False" in v35_text
+
+          reg = json.loads(Path("registry/correctness-v35.json").read_text(encoding="utf-8"))
+          assert len(reg) == 102
+          assert sum(r["tests"] for r in reg.values()) == 118223
+          extra = sorted(k for k, r in reg.items() if r["tests"] == 1160)
+          assert extra == ["fantom", "fish", "nickle", "pike", "ring"]
+          assert sum(1 for r in reg.values() if r["tests"] == 1159) == 97
+          assert all(
+              r["passed"] is True and r["static"] == 136
+              and r["randomized"] == 1000 and r["seed"] == 1500
+              for r in reg.values()
+          )
+
+          vecs = [
+              v for p in sorted(Path("tests/vectors").glob("*.json"))
+              for v in json.loads(p.read_text(encoding="utf-8-sig"))
+          ]
+          assert len(vecs) == 136
+          assert sum(1 for v in vecs if v["expr"].strip()) == 135
+          print(f"OK: clean workspace, frozen policy/lock content and registry invariants verified (checkout validation35.POLICY={policy_runtime_digest})")

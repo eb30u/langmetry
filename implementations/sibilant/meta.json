@@ -5,7 +5,8 @@
   "implementation_version": "1.0.0",
   "source": "calc.sibilant",
   "source_files": [
-    "calc.sibilant"
+    "calc.sibilant",
+    "build.js"
   ],
   "run": [
     [
@@ -15,10 +16,8 @@
   ],
   "build": [
     [
-      "sibilant",
-      "-o",
-      ".",
-      "calc.sibilant"
+      "node",
+      "build.js"
     ]
   ],
   "toolchain": [
@@ -123,7 +122,7 @@
   },
   "license": "unspecified",
   "description": "Sibilant native expression parser and scientific calculator.",
-  "notes": "Sibilant macros compile to Node JavaScript. No calculator runtime dependencies.",
+  "notes": "Sibilant macros compile to Node JavaScript. No calculator runtime dependencies. Staged C04I build uses portable build.js via node (build[0] survives V3 first-command narrowing) invoking cached Sibilant 0.5.6 bin/sibilant via process.execPath offline.",
   "web": {
     "browser": null,
     "piston": null,

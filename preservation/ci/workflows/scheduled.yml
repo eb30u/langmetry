@@ -1,0 +1,65 @@
+name: Scheduled Correctness
+
+on:
+  schedule:
+    # Weekly, Sunday 03:00 UTC.
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-correctness
+  cancel-in-progress: false
+
+jobs:
+  correctness:
+    name: Comprehensive correctness (200 random cases, fixed seed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup toolchains
+        uses: ./.github/actions/setup-toolchains
+
+      - name: Validate implementation manifests
+        run: python3 scripts/validate_manifests.py
+
+      - name: Run comprehensive correctness engine
+        run: |
+          mkdir -p benchmarks/results
+          python3 tests/engine.py \
+            --all \
+            --no-gallery \
+            --random 200 \
+            --seed 20261229 \
+            --report benchmarks/results/correctness-scheduled.json
+
+      - name: Write run summary
+        if: always()
+        run: |
+          {
+            echo "### Scheduled correctness run"
+            echo ""
+            echo "- Trigger: \`${{ github.event_name }}\`"
+            echo "- Command: \`tests/engine.py --all --no-gallery --random 200 --seed 20261229 --report benchmarks/results/correctness-scheduled.json\`"
+            echo "- Status: \`${{ job.status }}\`"
+            echo "- Report artifact: \`correctness-scheduled\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload correctness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: correctness-scheduled
+          path: benchmarks/results/correctness-scheduled.json
+          if-no-files-found: warn
+          retention-days: 30

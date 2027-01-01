@@ -21,7 +21,17 @@ __pycache__/
 /implementations/smalltalk/PharoDebug.log
 
 # Local-only operational / unrelated files (not part of repository history)
-/HANDOFF.md
+/work/
+/datasets/
+/benchmarks/results/
+/benchmarks/reports/
+/website/langmetry/data.js
+/website/explorer-data.js
+/registry/candidates.json
+/implementations/fennel/fennel.lua
+/implementations/modula-2/libc.def
+/implementations/modula-2/libm.def
+/implementations/objective-c/calc
 /MicroLife/
 /PharoDebug.log
 /work/morning-hours/

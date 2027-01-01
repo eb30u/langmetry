@@ -1,0 +1,624 @@
+diff --git a/implementations/autohotkey/run.py b/implementations/autohotkey/run.py
+new file mode 100644
+--- /dev/null
++++ b/implementations/autohotkey/run.py
+@@ -0,0 +1,512 @@
++#!/usr/bin/env python3
++"""Thin process bridge for AUTOHOTKEY (C04K3 staged launcher bridge).
++
++All calculator semantics live in calc.ahk (byte-unchanged).
++* Wrapper-only bridge: private regular-file batch stdin supplies true EOF for AHK
++  AtEOF; wrapper stdin is read via raw os.read on a duplicated fd (EREB3 Candidate A
++  pattern — never touches sys.stdin.buffer, no _enter_buffered_busy shutdown abort).
++* Deadline composition: one monotonic wrapper budget (WRAPPER_BUDGET_S = 12.0s) with
++  CLEANUP_RESERVE_S reserved for tree termination/drain. Both 15s screen and 20s
++  policy/engine outer limits are respected without changing external policy or workloads.
++* Process-tree containment: wrapper-owned non-inheritable Windows Job Object with
++  KILL_ON_JOB_CLOSE, ACTIVE_PROCESS cap and UI restrictions, attached via process
++  HANDLE and verified via IsProcessInJob. Termination and cleanup use job/process
++  handles only (TerminateJobObject + CloseHandle + handle-based proc.kill), with
++  fail-closed refusal before any uncontained run. No external kill utility is spawned.
++* `--ans` bad value routing: missing, non-numeric, or non-finite (AHK overflow) `--ans`
++  values run immediately in CLI mode (input=b"", no wrapper stdin read), matching the
++  calculator's immediate syntax/overflow exit before RunStdin. Per-slug numeric gate:
++  AutoIt exact IsNumberText decimal regex; AHK finite decimal/scientific or hex.
++* CLI vs batch: `--deg`/`--rad`/`--ans N` flags-only batches forward flags after script
++  path; expressions (including leading-dash `-2^2`) and `--help` run in CLI mode with
++  closed empty child stdin. Inner child runs with CREATE_NO_WINDOW, shell=False and
++  `/ErrorStdOut` before script path (live switch-consumption canary still required).
++* Runtime resolution: exact basename + pinned SHA-256 (PE version checked statically
++  by author of pin; no version probes and no stripped POLYCALC_*_EXE env reliance).
++
++Limitations: batch-after-EOF means interactive persistent latency (`persistent_ms`)
++stays Unavailable. Wrapper + temp-file + hashing overhead requires a distinct
++execution-method cohort. Modal dialogs and hidden-desktop/VM canary gates are NOT
++solved here; live AHK execution remains BLOCKED outside an authorized isolated slot.
++"""
++from __future__ import annotations
++
++import ctypes
++import hashlib
++import math
++import os
++import queue
++import re
++import shutil
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++from pathlib import Path
++
++SLUG = "autohotkey"
++SCRIPT_NAME = "calc.ahk"
++RUNTIME_NAME = "AutoHotkey64"
++RUNTIME_BASENAME_LOWER = "autohotkey64.exe"
++RUNTIME_NAMES = ("AutoHotkey64", "AutoHotkey64.exe") if not "AutoHotkey64".endswith(".exe") else ("AutoHotkey64",)
++RUNTIME_MARKER_REL = Path(".tools/ahk/AutoHotkey64.exe")
++RUNTIME_SHA256 = "75e70fa0a996a680358d2f09a9151f01a4a77e443ca241cbd54296a065afbafe"
++RUNTIME_VERSION = "2.0.36"
++
++CHILD_TIMEOUT_S = 10.0
++STDIN_MAX_BYTES = 16 * 1024 * 1024
++STDIN_READ_TIMEOUT_S = 3.0
++WRAPPER_BUDGET_S = 12.0
++CLEANUP_RESERVE_S = 2.0
++DRAIN_TIMEOUT_S = 1.5
++
++ANS_FINITE_HEX_GRAMMAR = True
++_ANS_DEC_RE = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
++_ANS_HEX_RE = re.compile(r"[+-]?0[xX][0-9a-fA-F]+")
++
++
++def _sha256_file(p: Path) -> str:
++    h = hashlib.sha256()
++    with open(p, "rb") as fh:
++        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def _is_valid_runtime(path) -> str | None:
++    try:
++        p = Path(path)
++        if not p.is_file() or p.name.lower() != RUNTIME_BASENAME_LOWER:
++            return None
++        with open(p, "rb") as fh:
++            if fh.read(2) != b"MZ":
++                return None
++        if _sha256_file(p) != RUNTIME_SHA256:
++            return None
++        return str(p.resolve())
++    except OSError:
++        return None
++
++
++def _candidate_roots(here: Path, path_env: str) -> list[Path]:
++    starts = [Path(here).resolve()]
++    for entry in path_env.split(os.pathsep):
++        if entry.strip():
++            try:
++                starts.append(Path(entry).resolve())
++            except OSError:
++                continue
++    out = []
++    seen = set()
++    for s in starts:
++        cur = s
++        while True:
++            key = os.path.normcase(str(cur))
++            if key not in seen:
++                seen.add(key)
++                out.append(cur)
++            if cur.parent == cur:
++                break
++            cur = cur.parent
++    return out
++
++
++def find_runtime(here: Path | None = None, path_env: str | None = None) -> str | None:
++    """Resolve pinned-SHA-256 verified runtime without executing it."""
++    here_p = Path(here).resolve() if here is not None else Path(__file__).resolve().parent
++    path_str = os.environ.get("PATH", "") if path_env is None else path_env
++    candidates: list[str] = []
++    for root in _candidate_roots(here_p, path_str):
++        candidates.append(str(root / RUNTIME_MARKER_REL))
++    for name in RUNTIME_NAMES:
++        hit = shutil.which(name, path=path_str)
++        if hit:
++            candidates.append(hit)
++    seen = set()
++    for c in candidates:
++        if c in seen:
++            continue
++        seen.add(c)
++        ok = _is_valid_runtime(c)
++        if ok:
++            return ok
++    return None
++
++
++def is_valid_ans_value(text: str) -> bool:
++    """True only when calculator accepts value and can proceed to RunStdin (not immediate exit)."""
++    if not isinstance(text, str):
++        return False
++    s = text.strip(" \t\r\n\v\f")
++    if not s:
++        return False
++    if _ANS_DEC_RE.fullmatch(s):
++        if ANS_FINITE_HEX_GRAMMAR:
++            try:
++                return math.isfinite(float(s))
++            except (OverflowError, ValueError):
++                return False
++        # AutoIt IsNumberText is exact decimal/scientific regex (no extra finite check in calc.au3)
++        return True
++    if ANS_FINITE_HEX_GRAMMAR and _ANS_HEX_RE.fullmatch(s):
++        try:
++            return math.isfinite(float.fromhex(s))
++        except (OverflowError, ValueError):
++            return False
++    return False
++
++
++def classify_argv(args: list[str]) -> str:
++    """Return 'cli' or 'batch' using calculator flag grammar (keep semantics)."""
++    has_positional = False
++    has_help = False
++    i = 0
++    while i < len(args):
++        a = args[i]
++        if a in ("--deg", "--rad"):
++            i += 1
++            continue
++        if a == "--ans":
++            if i + 1 >= len(args) or not is_valid_ans_value(args[i + 1]):
++                return "cli"  # calculator emits immediate syntax/overflow error without stdin
++            i += 2
++            continue
++        if a in ("--help", "-h"):
++            has_help = True
++            i += 1
++            continue
++        has_positional = True
++        i += 1
++    if has_positional or has_help:
++        return "cli"
++    return "batch"
++
++
++def read_stdin_bounded(stream, max_bytes: int = STDIN_MAX_BYTES, deadline_s: float = STDIN_READ_TIMEOUT_S,
++                      clock=None) -> tuple[bytes | None, str | None]:
++    """Raw os.read on os.dup fd in daemon thread; worker-only dup close (except pre-start failure)."""
++    if clock is None:
++        clock = time.monotonic
++    try:
++        fd = os.dup(stream.fileno())
++    except (OSError, ValueError, AttributeError) as exc:
++        return None, f"cannot duplicate stdin fd: {type(exc).__name__}"
++
++    q: queue.Queue = queue.Queue(maxsize=1)
++
++    def worker():
++        try:
++            buf = bytearray()
++            while True:
++                chunk = os.read(fd, 65536)
++                if not chunk:
++                    break
++                buf.extend(chunk)
++                if len(buf) > max_bytes:
++                    q.put((False, "stdin exceeds byte cap"))
++                    return
++            q.put((True, bytes(buf)))
++        except Exception as exc:
++            try:
++                q.put((False, f"stdin read error: {type(exc).__name__}"))
++            except Exception:
++                pass
++        finally:
++            try:
++                os.close(fd)
++            except OSError:
++                pass
++
++    t = threading.Thread(target=worker, name=f"{SLUG}-raw-stdin-reader", daemon=True)
++    try:
++        t.start()
++    except Exception as exc:
++        # Worker never started -> no concurrent ReadFile -> safe to close dup fd here.
++        try:
++            os.close(fd)
++        except OSError:
++            pass
++        return None, f"cannot start stdin reader thread: {type(exc).__name__}"
++
++    end_at = clock() + max(0.0, deadline_s)
++    remaining = max(0.0, end_at - clock())
++    try:
++        ok, val = q.get(timeout=remaining)
++    except queue.Empty:
++        return None, "stdin EOF deadline exceeded"
++    if not ok:
++        return None, str(val)
++    return val, None
++
++
++def build_child_argv(runtime: str, script: Path, args: list[str], use_error_stdout: bool = True) -> list[str]:
++    argv = [str(runtime)]
++    if use_error_stdout:
++        argv.append("/ErrorStdOut")
++    argv.append(str(script))
++    argv.extend(args)
++    return argv
++
++
++class _JobLimitInfo(ctypes.Structure):
++    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
++                ("LimitFlags", ctypes.c_ulong), ("MinimumWorkingSetSize", ctypes.c_size_t), ("MaximumWorkingSetSize", ctypes.c_size_t),
++                ("ActiveProcessLimit", ctypes.c_ulong), ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_ulong), ("SchedulingClass", ctypes.c_ulong)]
++
++
++class _JobIoInfo(ctypes.Structure):
++    _fields_ = [("ReadOperationCount", ctypes.c_ulonglong), ("WriteOperationCount", ctypes.c_ulonglong),
++                ("OtherOperationCount", ctypes.c_ulonglong), ("ReadTransferCount", ctypes.c_ulonglong),
++                ("WriteTransferCount", ctypes.c_ulonglong), ("OtherTransferCount", ctypes.c_ulonglong)]
++
++
++class _JobExtendedInfo(ctypes.Structure):
++    _fields_ = [("BasicLimitInformation", _JobLimitInfo), ("IoInfo", _JobIoInfo),
++                ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
++                ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
++
++
++class _JobUiInfo(ctypes.Structure):
++    _fields_ = [("UIRestrictionsClass", ctypes.c_ulong)]
++
++
++class _Win32JobGuard:
++    """Non-inheritable Job Object handle owned solely by this wrapper process."""
++
++    def __init__(self, handle: int, k32):
++        self._handle = int(handle)
++        self._k32 = k32
++
++    @classmethod
++    def create(cls) -> "_Win32JobGuard | None":
++        if os.name != "nt":
++            return None
++        guard = None
++        try:
++            from ctypes import wintypes
++            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
++            k32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
++            k32.CreateJobObjectW.restype = wintypes.HANDLE
++            k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
++            k32.SetInformationJobObject.restype = wintypes.BOOL
++            k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
++            k32.AssignProcessToJobObject.restype = wintypes.BOOL
++            k32.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
++            k32.IsProcessInJob.restype = wintypes.BOOL
++            k32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
++            k32.TerminateJobObject.restype = wintypes.BOOL
++            k32.CloseHandle.argtypes = [wintypes.HANDLE]
++            k32.CloseHandle.restype = wintypes.BOOL
++
++            h_raw = k32.CreateJobObjectW(None, None)
++            if not h_raw:
++                return None
++            guard = cls(int(h_raw), k32)
++            info = _JobExtendedInfo()
++            # KILL_ON_JOB_CLOSE (0x2000) | ACTIVE_PROCESS (0x0008)
++            info.BasicLimitInformation.LimitFlags = 0x2000 | 0x0008
++            info.BasicLimitInformation.ActiveProcessLimit = 64
++            ok_limits = bool(k32.SetInformationJobObject(wintypes.HANDLE(guard._handle), 9, ctypes.byref(info), ctypes.sizeof(info)))
++            ui = _JobUiInfo(0x80 | 0x01)  # EXITWINDOWS | SYSTEMPARAMETERS (not HANDLES)
++            ok_ui = bool(k32.SetInformationJobObject(wintypes.HANDLE(guard._handle), 4, ctypes.byref(ui), ctypes.sizeof(ui)))
++            if not (ok_limits and ok_ui):
++                guard.close()
++                return None
++            return guard
++        except Exception:
++            if guard is not None:
++                guard.close()
++            return None
++
++    @staticmethod
++    def _wh(handle_int):
++        from ctypes import wintypes
++        return wintypes.HANDLE(int(handle_int))
++
++    def attach(self, proc) -> tuple[bool, str]:
++        try:
++            from ctypes import wintypes
++            raw_h = getattr(proc, "_handle", None)
++            if raw_h is None:
++                return False, "process handle unavailable"
++            ph = int(raw_h)
++            if not bool(self._k32.AssignProcessToJobObject(self._wh(self._handle), self._wh(ph))):
++                return False, f"assign failed err={ctypes.get_last_error()}"
++            in_job = wintypes.BOOL(False)
++            if not bool(self._k32.IsProcessInJob(self._wh(ph), self._wh(self._handle), ctypes.byref(in_job))) or not in_job.value:
++                return False, "IsProcessInJob verification failed"
++            return True, "ok"
++        except Exception as exc:
++            return False, f"attach exception {type(exc).__name__}"
++
++    def terminate_tree(self) -> None:
++        try:
++            if self._handle:
++                self._k32.TerminateJobObject(self._wh(self._handle), 1)
++        except Exception:
++            pass
++
++    def close(self) -> None:
++        try:
++            if self._handle:
++                h = self._handle
++                self._handle = 0
++                self._k32.CloseHandle(self._wh(h))
++        except Exception:
++            pass
++
++
++def create_tree_guard():
++    """Factory hook (mocked in offline tests so zero real jobs/handles are created)."""
++    return _Win32JobGuard.create()
++
++
++def _safe_proc_kill(proc) -> None:
++    try:
++        proc.kill()
++    except OSError:
++        pass
++    except Exception:
++        pass
++
++
++def _write_err(text: str) -> None:
++    sys.stderr.buffer.write(text.encode("utf-8", "replace"))
++    sys.stderr.buffer.flush()
++
++
++def main(clock=None) -> int:
++    if clock is None:
++        clock = time.monotonic
++    budget_deadline = clock() + WRAPPER_BUDGET_S
++
++    here = Path(__file__).resolve().parent
++    script = here / SCRIPT_NAME
++    runtime = find_runtime(here=here)
++    if runtime is None:
++        _write_err(f"Error: verified {RUNTIME_NAME} {RUNTIME_VERSION} runtime not found\n")
++        return 1
++
++    args = list(sys.argv[1:])
++    mode = classify_argv(args)
++    priv_dir: Path | None = None
++    inp = None
++    guard = None
++    try:
++        if mode == "batch":
++            if sys.stdin is None:
++                _write_err("Error: wrapper stdin unavailable for batch\n")
++                return 1
++            try:
++                if sys.stdin.isatty():
++                    _write_err("Error: interactive TTY without expression unsupported; pass expression arg or pipe finite batch\n")
++                    return 1
++            except Exception:
++                pass
++            stdin_to = min(STDIN_READ_TIMEOUT_S, budget_deadline - clock() - CLEANUP_RESERVE_S)
++            if stdin_to <= 0:
++                _write_err("Error: wrapper time budget exhausted before stdin read\n")
++                return 1
++            data, err_msg = read_stdin_bounded(sys.stdin, max_bytes=STDIN_MAX_BYTES, deadline_s=stdin_to, clock=clock)
++            if data is None:
++                _write_err(f"Error: {err_msg}\n")
++                return 1
++            temp_base = os.environ.get("TEMP") or os.environ.get("TMP")
++            mk_kw = {"prefix": f"c04k_{SLUG}_"}
++            if temp_base and os.path.isdir(temp_base):
++                mk_kw["dir"] = temp_base
++            priv_dir = Path(tempfile.mkdtemp(**mk_kw)).resolve()
++            reg_path = (priv_dir / "batch_input.txt").resolve()
++            if not reg_path.is_relative_to(priv_dir):
++                _write_err("Error: private temp path containment failure\n")
++                return 1
++            with open(reg_path, "wb") as wfh:
++                wfh.write(data)
++                wfh.flush()
++            inp = open(reg_path, "rb")
++
++        child_to = min(CHILD_TIMEOUT_S, budget_deadline - clock() - CLEANUP_RESERVE_S)
++        if child_to <= 0:
++            _write_err("Error: wrapper time budget exhausted before child launch\n")
++            return 1
++
++        try:
++            guard = create_tree_guard()
++        except Exception:
++            guard = None
++        if guard is None:
++            _write_err("Error: process-tree containment (job object) unavailable; refusing uncontained launch\n")
++            return 1
++
++        cmd = build_child_argv(runtime, script, args)
++        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
++        try:
++            if mode == "cli":
++                proc = subprocess.Popen(cmd, cwd=str(here), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                                        creationflags=creationflags, shell=False)
++                comm_kw = {"input": b""}
++            else:
++                proc = subprocess.Popen(cmd, cwd=str(here), stdin=inp, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                                        creationflags=creationflags, shell=False)
++                comm_kw = {}
++        except OSError as exc:
++            _write_err(f"Error: calculator launch failed: {type(exc).__name__}\n")
++            return 1
++
++        attached, attach_msg = guard.attach(proc)
++        if not attached:
++            guard.terminate_tree()
++            _safe_proc_kill(proc)
++            drain_attach = max(0.05, min(DRAIN_TIMEOUT_S, budget_deadline - clock()))
++            try:
++                proc.communicate(timeout=drain_attach)
++            except Exception:
++                pass
++            _write_err(f"Error: process-tree containment attach failed; child terminated before running ({attach_msg})\n")
++            return 1
++
++        try:
++            out_b, err_b = proc.communicate(timeout=child_to, **comm_kw)
++            rc = proc.returncode if proc.returncode is not None else 1
++        except subprocess.TimeoutExpired:
++            guard.terminate_tree()
++            _safe_proc_kill(proc)
++            drain_to = max(0.05, min(DRAIN_TIMEOUT_S, budget_deadline - clock()))
++            try:
++                proc.communicate(timeout=drain_to)
++            except Exception:
++                pass
++            out_b, err_b, rc = b"", b"Error: calculator child timed out\n", 1
++
++        if out_b:
++            try:
++                sys.stdout.buffer.write(out_b)
++                sys.stdout.buffer.flush()
++            except BrokenPipeError:
++                pass
++        if err_b:
++            try:
++                sys.stderr.buffer.write(err_b)
++                sys.stderr.buffer.flush()
++            except BrokenPipeError:
++                pass
++        return int(rc)
++    finally:
++        # Close job handle first: KILL_ON_JOB_CLOSE reaps any surviving job descendants before file cleanup.
++        if guard is not None:
++            try:
++                guard.close()
++            except Exception:
++                pass
++        if inp is not None:
++            try:
++                inp.close()
++            except OSError:
++                pass
++        if priv_dir is not None:
++            shutil.rmtree(priv_dir, ignore_errors=True)
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/implementations/autohotkey/meta.json b/implementations/autohotkey/meta.json
+--- a/implementations/autohotkey/meta.json
++++ b/implementations/autohotkey/meta.json
+@@ -4,17 +4,32 @@
+   "slug": "autohotkey",
+   "implementation_version": "1.0.0",
+   "source": "calc.ahk",
+-  "source_files": ["calc.ahk"],
++  "source_files": [
++    "calc.ahk",
++    "run.py"
++  ],
+   "run": [
+-    ["AutoHotkey64", "calc.ahk"],
+-    ["AutoHotkey64.exe", "calc.ahk"]
++    [
++      "py",
++      "-3",
++      "run.py"
++    ]
+   ],
+   "build": null,
+-  "toolchain": ["AutoHotkey64"],
++  "toolchain": [
++    "AutoHotkey64"
++  ],
+   "status": "done",
+   "supported": [
+-    "arithmetic", "precedence", "implicit", "postfix", "functions",
+-    "trigonometry", "constants", "errors", "ans"
++    "arithmetic",
++    "precedence",
++    "implicit",
++    "postfix",
++    "functions",
++    "trigonometry",
++    "constants",
++    "errors",
++    "ans"
+   ],
+   "features": {
+     "arithmetic": true,
+@@ -55,27 +70,54 @@
+   },
+   "feature_tiers": {
+     "mandatory": [
+-      "arithmetic", "precedence", "parentheses", "implicit_multiplication",
+-      "postfix_factorial", "postfix_percent", "modulo", "constants", "sqrt",
+-      "factorial", "degrees_radians", "ans", "error_handling",
+-      "division_by_zero", "syntax_errors", "domain_errors", "overflow_errors"
++      "arithmetic",
++      "precedence",
++      "parentheses",
++      "implicit_multiplication",
++      "postfix_factorial",
++      "postfix_percent",
++      "modulo",
++      "constants",
++      "sqrt",
++      "factorial",
++      "degrees_radians",
++      "ans",
++      "error_handling",
++      "division_by_zero",
++      "syntax_errors",
++      "domain_errors",
++      "overflow_errors"
+     ],
+     "optional": [
+-      "cbrt", "abs", "ln", "log10", "log2", "exp", "trig", "inverse_trig",
+-      "hyperbolic", "inverse_hyperbolic", "floor", "ceil", "round",
+-      "complex_numbers", "matrix_operations", "unit_conversion",
+-      "symbolic_math", "arbitrary_precision"
++      "cbrt",
++      "abs",
++      "ln",
++      "log10",
++      "log2",
++      "exp",
++      "trig",
++      "inverse_trig",
++      "hyperbolic",
++      "inverse_hyperbolic",
++      "floor",
++      "ceil",
++      "round",
++      "complex_numbers",
++      "matrix_operations",
++      "unit_conversion",
++      "symbolic_math",
++      "arbitrary_precision"
+     ]
+   },
+   "dependencies": [],
+   "compiler": {
+     "name": "AutoHotkey64",
+-    "version": null,
++    "version": "2.0.36",
+     "kind": "interpreter"
+   },
+   "license": "unspecified",
+   "description": "AutoHotkey v2 implementation of the Polycalc expression evaluator with a hand-written tokenizer and recursive-descent parser.",
+-  "notes": "",
++  "notes": "Uses run.py bridge (source_files includes run.py) for deterministic private regular-file batch stdin EOF on unmodified calc.ahk with raw os.read on dup fd wrapper stdin (no BufferedReader shutdown lock abort). C04K3 hardening: single 12s monotonic wrapper budget (stdin cap 3s, child cap 10s, 2s cleanup reserve) composing under 15s/20s outer limits without policy changes; wrapper-owned non-inheritable Windows Job Object (KILL_ON_JOB_CLOSE, active limit 64, UI restrictions) attached and verified by handle with fail-closed refusal when containment unavailable, handle-only TerminateJobObject/CloseHandle cleanup (no external kill utility lookup); invalid/non-numeric/non-finite --ans values route to immediate CLI (input=b\"\") matching calculator early error exit. Pinned AutoHotkey64.exe 2.0.36 sha256 75e70fa0..., CREATE_NO_WINDOW, /ErrorStdOut (live canary pending). persistent_ms stays Unavailable; distinct execution-method cohort; live validation still requires authorized hidden-desktop/VM canary gate (modal dialogs/outer py.exe kill residual documented).",
+   "web": {
+     "browser": null,
+     "piston": null,

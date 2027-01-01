@@ -1,0 +1,6 @@
+cff-version: 1.2.0
+message: "Cite the Langmetry software revision and the exact dataset version and checksum manifest used. Historical records use the name Polycalc."
+title: "Langmetry — The science of programming languages."
+type: software
+authors:
+  - name: "Langmetry contributors"

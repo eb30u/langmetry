@@ -1,0 +1,86 @@
+name: Test Changed Implementations
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-changed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Detect changed implementation slugs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      slugs: ${{ steps.changed.outputs.slugs }}
+      slugs_json: ${{ steps.changed.outputs.slugs_json }}
+      has_changes: ${{ steps.changed.outputs.has_changes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history so origin/<base_ref> is available for the three-dot diff.
+          fetch-depth: 0
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compute changed languages
+        id: changed
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          python3 scripts/changed_languages.py --base "$BASE_REF" --github-output --verbose
+          echo "--- GITHUB_OUTPUT (this step) ---"
+          grep -E '^(slugs|slugs_json|has_changes)=' "$GITHUB_OUTPUT" || true
+
+      - name: Report detection result
+        env:
+          SLUGS: ${{ steps.changed.outputs.slugs }}
+          HAS_CHANGES: ${{ steps.changed.outputs.has_changes }}
+        run: |
+          if [ "$HAS_CHANGES" = "true" ]; then
+            echo "### Changed implementations: \`$SLUGS\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Changed implementations: $SLUGS"
+          else
+            echo "No implementation changes detected; skipping correctness tests." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::No implementation changes detected; skipping correctness tests."
+          fi
+
+  test:
+    name: Test ${{ matrix.slug }}
+    needs: detect
+    if: needs.detect.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        slug: ${{ fromJSON(needs.detect.outputs.slugs_json) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup toolchains
+        uses: ./.github/actions/setup-toolchains
+
+      - name: Run correctness tests for ${{ matrix.slug }}
+        env:
+          LANG_SLUG: ${{ matrix.slug }}
+        run: >-
+          python3 tests/engine.py
+          --lang "$LANG_SLUG"
+          --no-gallery
+          --random 30
+          --no-report

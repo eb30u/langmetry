@@ -1,0 +1,1046 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://polycalc.local/spec/v36-website-sidecar.schema.json",
+  "title": "Langmetry V3.6 Website Compatibility Sidecar",
+  "description": "Optional standalone JSON sidecar projecting recorded baseline (V3.5/V3.5.1) and current V3.6 evidence for the 102 calculator implementations. Never replaces website/languages.js or website/langmetry/data.js. Excludes raw measurements, medians, host paths and private records. Absent evidence is explicit null/'unknown', never invented.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "artifact_type",
+    "release_status",
+    "generated_at",
+    "generator",
+    "scope",
+    "privacy",
+    "provenance",
+    "environment_identifiers",
+    "summary",
+    "entries"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "artifact_type": {
+      "type": "string",
+      "const": "langmetry-v36-website-sidecar"
+    },
+    "release_status": {
+      "type": "string",
+      "const": "LOCAL_ONLY_OWNER_REVIEW_REQUIRED"
+    },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "script_sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "generate_v36_sidecar.py"
+        },
+        "version": {
+          "type": "string",
+          "const": "1.0.0"
+        },
+        "script_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entry_keys",
+        "implementation_count",
+        "baseline_generation",
+        "current_generation"
+      ],
+      "properties": {
+        "entry_keys": {
+          "type": "string",
+          "const": "implementation slugs from implementations/*/meta.json"
+        },
+        "implementation_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "baseline_generation": {
+          "type": "string",
+          "const": "historical_baseline_v35_and_v351_not_current"
+        },
+        "current_generation": {
+          "type": "string",
+          "const": "supplied_v36_evidence_only_unknown_when_absent"
+        }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "classification",
+        "excluded_record_classes",
+        "sanitized_text_fields",
+        "forbidden_hits_after_gate"
+      ],
+      "properties": {
+        "classification": {
+          "type": "string",
+          "const": "whitelist_projection_no_private_records"
+        },
+        "excluded_record_classes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "sanitized_text_fields": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "forbidden_hits_after_gate": {
+          "type": "integer",
+          "const": 0
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sources",
+        "referential_integrity_checked"
+      ],
+      "properties": {
+        "sources": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/sourceRecord"
+          }
+        },
+        "referential_integrity_checked": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "environment_identifiers": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/environmentDefinition"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "implementation_count",
+        "current_correctness_status_counts",
+        "current_screen_eligibility_counts",
+        "sources_modified_since_baseline_count",
+        "entries_with_no_v36_acceptance_record"
+      ],
+      "properties": {
+        "implementation_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "current_correctness_status_counts": {
+          "$ref": "#/$defs/currentOutcomeCounts"
+        },
+        "current_screen_eligibility_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "eligible",
+            "not_eligible",
+            "unknown"
+          ],
+          "properties": {
+            "eligible": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_eligible": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "sources_modified_since_baseline_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries_with_no_v36_acceptance_record": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "entries": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/entry"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nullableSha256": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "nullableBool": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "nullableInt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "nullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceRefOrNull": {
+      "description": "Key into top-level provenance.sources, or null when no source supplied that datum.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256",
+        "bytes",
+        "role",
+        "evidence_generation"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._/-]+$"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_generation": {
+          "type": "string",
+          "enum": [
+            "baseline_v35",
+            "baseline_v351",
+            "current_v36",
+            "working_tree_now"
+          ]
+        }
+      }
+    },
+    "environmentDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "environment_id_recorded",
+        "status",
+        "source_ref"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "environment_id_recorded": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "recorded",
+            "unknown"
+          ]
+        },
+        "source_ref": {
+          "$ref": "#/$defs/sourceRefOrNull"
+        }
+      }
+    },
+    "environmentBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment_ref",
+        "environment_id_recorded",
+        "status",
+        "platform_recorded"
+      ],
+      "properties": {
+        "environment_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "environment_id_recorded": {
+          "$ref": "#/$defs/nullableString"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "recorded",
+            "unknown"
+          ]
+        },
+        "platform_recorded": {
+          "$ref": "#/$defs/nullableString"
+        }
+      }
+    },
+    "metricStatusCounts": {
+      "description": "Counts keyed verbatim by recorded metric status strings (e.g. Stable, Experimental, Unavailable).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "currentOutcomeStatus": {
+      "description": "Coarse bucket derived only by explicit rule from current (non-staged-overlay) evidence whose verified source hashes do not provably differ from current live disk: C04/C04C ok=true with tx=true (C04/C04E/C04G additionally require recorded pass flags and transcript_exact_match=true where present); C04A PASS / PASS_SAFE_PER_PROCESS_PATH with tx=true -> passed; verbatim_1159_passed=true with tx=false -> passed_with_transcript_difference. Records with matches_live_sources=false yield unknown with reason verified_sources_differ_from_current_disk. Staged-only C04C overlays are excluded from default current sources.",
+      "type": "string",
+      "enum": [
+        "passed",
+        "passed_with_transcript_difference",
+        "failed",
+        "unknown"
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "name",
+        "classification",
+        "baseline",
+        "current"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "classification": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseline": {
+          "$ref": "#/$defs/baselineBlock"
+        },
+        "current": {
+          "$ref": "#/$defs/currentBlock"
+        }
+      }
+    },
+    "baselineBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "correctness_coverage",
+        "runtime_availability",
+        "toolchain_compatibility",
+        "benchmark_eligibility",
+        "metric_availability",
+        "validation_status",
+        "missing_measurement_explanations",
+        "environment_identifiers",
+        "provenance"
+      ],
+      "properties": {
+        "correctness_coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "passed_flag",
+            "tests",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "passed",
+                "failed",
+                "unknown"
+              ]
+            },
+            "passed_flag": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "tests": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "runtime_availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "executable_recorded",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "executable",
+                "not_executable",
+                "unknown"
+              ]
+            },
+            "executable_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "toolchain_compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "compiler_name_declared",
+            "compiler_version_declared",
+            "version_status",
+            "manifest_toolchain_tokens",
+            "source_ref"
+          ],
+          "properties": {
+            "compiler_name_declared": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "compiler_version_declared": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "version_status": {
+              "type": "string",
+              "enum": [
+                "declared",
+                "unspecified"
+              ]
+            },
+            "manifest_toolchain_tokens": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "benchmark_eligibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "native_eligible_recorded",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "eligible",
+                "not_eligible",
+                "unknown"
+              ]
+            },
+            "native_eligible_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "metric_availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "metric_status_counts",
+            "available_metrics_recorded",
+            "metrics_marked_publish_count",
+            "total_metrics_recorded",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "recorded",
+                "unknown"
+              ]
+            },
+            "metric_status_counts": {
+              "$ref": "#/$defs/metricStatusCounts"
+            },
+            "available_metrics_recorded": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "metrics_marked_publish_count": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "total_metrics_recorded": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "validation_status": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "correctness_passed_recorded",
+            "checks_recorded",
+            "failed_session_count_recorded",
+            "source_ref"
+          ],
+          "properties": {
+            "correctness_passed_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "checks_recorded": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "failed_session_count_recorded": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "missing_measurement_explanations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "notes_recorded",
+            "metric_reasons",
+            "failed_session_reasons",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "reasons_recorded",
+                "none_recorded",
+                "unknown"
+              ]
+            },
+            "notes_recorded": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "metric_reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "failed_session_reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "environment_identifiers": {
+          "$ref": "#/$defs/environmentBlock"
+        },
+        "provenance": {
+          "$ref": "#/$defs/entryProvenance"
+        }
+      }
+    },
+    "currentBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_currency",
+        "correctness_coverage",
+        "runtime_availability",
+        "toolchain_compatibility",
+        "benchmark_eligibility",
+        "metric_availability",
+        "validation_status",
+        "missing_measurement_explanations",
+        "environment_identifiers",
+        "provenance"
+      ],
+      "properties": {
+        "source_currency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "changed_source_files",
+            "added_source_files",
+            "removed_source_files",
+            "missing_on_disk_files",
+            "meta_changed_vs_baseline",
+            "compared_to_source_ref",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "matches_baseline",
+                "modified_since_baseline",
+                "unknown"
+              ]
+            },
+            "changed_source_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "added_source_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removed_source_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "missing_on_disk_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "meta_changed_vs_baseline": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "compared_to_source_ref": {
+              "type": "string"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "correctness_coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "recorded_status",
+            "tests_recorded",
+            "transcript_exact_match",
+            "matches_current_working_tree_sources",
+            "evidence_scope",
+            "reason_code",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "$ref": "#/$defs/currentOutcomeStatus"
+            },
+            "recorded_status": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "tests_recorded": {
+              "$ref": "#/$defs/nullableInt"
+            },
+            "transcript_exact_match": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "matches_current_working_tree_sources": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "evidence_scope": {
+              "type": "string",
+              "enum": [
+                "applied_working_tree_fixture",
+                "applied_sources_isolated_screen_and_verify",
+                "staged_isolated_fixture",
+                "none_recorded"
+              ]
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": [
+                "verified_pass_in_source",
+                "passed_with_transcript_difference_in_source",
+                "verification_failed_in_source",
+                "pending_post_integration_acceptance",
+                "no_completed_v36_acceptance_record_supplied",
+                "verified_sources_differ_from_current_disk"
+              ]
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "runtime_availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "screen_eligible_recorded",
+            "persistent_supported_recorded",
+            "reason_recorded",
+            "reason_code",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "screen_eligible",
+                "screen_ineligible",
+                "unknown"
+              ]
+            },
+            "screen_eligible_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "persistent_supported_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "reason_recorded": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": [
+                "recorded_in_v36_screen_evidence",
+                "no_v36_screen_record_supplied"
+              ]
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "toolchain_compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "compiler_name_declared_now",
+            "build_recorded_ok",
+            "meta_unchanged_vs_historical",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "recorded",
+                "unknown"
+              ]
+            },
+            "compiler_name_declared_now": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "build_recorded_ok": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "meta_unchanged_vs_historical": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "benchmark_eligibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "screen_eligible_recorded",
+            "evidence_scope",
+            "reason_code",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "eligible",
+                "not_eligible",
+                "unknown"
+              ]
+            },
+            "screen_eligible_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "evidence_scope": {
+              "type": "string",
+              "enum": [
+                "applied_working_tree_fixture",
+                "applied_sources_isolated_screen_and_verify",
+                "staged_isolated_fixture",
+                "none_recorded"
+              ]
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": [
+                "recorded_screen_eligibility",
+                "no_v36_screen_record_supplied"
+              ]
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "metric_availability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "timing_authorized_recorded",
+            "new_metric_status_counts",
+            "reason",
+            "source_ref"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "no_v36_metric_observations_recorded",
+                "unknown"
+              ]
+            },
+            "timing_authorized_recorded": {
+              "$ref": "#/$defs/nullableBool"
+            },
+            "new_metric_status_counts": {
+              "type": "null",
+              "description": "Always null in V3.6 sidecar because V3.6 metric observations are not supplied; baseline grades stay exclusively under baseline."
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "v36_timing_not_authorized",
+                "timing_policy_source_missing"
+              ]
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "validation_status": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "outcome",
+            "pending_post_integration_acceptance",
+            "fail_stage_recorded",
+            "other_current_sources_covering_slug",
+            "reason_code",
+            "source_ref"
+          ],
+          "properties": {
+            "outcome": {
+              "$ref": "#/$defs/currentOutcomeStatus"
+            },
+            "pending_post_integration_acceptance": {
+              "type": "boolean"
+            },
+            "fail_stage_recorded": {
+              "$ref": "#/$defs/nullableString"
+            },
+            "other_current_sources_covering_slug": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reason_code": {
+              "type": "string",
+              "enum": [
+                "pass_in_supplied_source",
+                "transcript_difference_in_source",
+                "fail_in_supplied_source",
+                "pending_post_integration_acceptance",
+                "no_completed_v36_acceptance_record_supplied",
+                "verified_sources_differ_from_current_disk"
+              ]
+            },
+            "source_ref": {
+              "$ref": "#/$defs/sourceRefOrNull"
+            }
+          }
+        },
+        "missing_measurement_explanations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "reasons"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "const": "explicit_reasons_recorded"
+            },
+            "reasons": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "detail",
+                  "source_ref"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "detail": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source_ref": {
+                    "$ref": "#/$defs/sourceRefOrNull"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "environment_identifiers": {
+          "$ref": "#/$defs/environmentBlock"
+        },
+        "provenance": {
+          "$ref": "#/$defs/entryProvenance"
+        }
+      }
+    },
+    "entryProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_refs",
+        "evidence_generation"
+      ],
+      "properties": {
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "evidence_generation": {
+          "type": "string",
+          "enum": [
+            "baseline",
+            "current"
+          ]
+        }
+      }
+    },
+    "currentOutcomeCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed",
+        "passed_with_transcript_difference",
+        "failed",
+        "unknown"
+      ],
+      "properties": {
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed_with_transcript_difference": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
